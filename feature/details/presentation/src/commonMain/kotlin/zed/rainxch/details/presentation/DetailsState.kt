@@ -16,8 +16,6 @@ import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.domain.model.system.SystemArchitecture
 import zed.rainxch.core.domain.utils.PlatformRelease
-import zed.rainxch.core.presentation.components.reviews.RatingSummaryUi
-import zed.rainxch.core.presentation.components.reviews.ReviewUi
 import zed.rainxch.details.domain.model.ReleaseCategory
 import zed.rainxch.details.domain.model.RepoStats
 import zed.rainxch.details.presentation.model.AttestationStatus
@@ -74,6 +72,7 @@ data class DetailsState(
     val whatsNewMeasuredHeightPx: Float? = null,
     val aboutTranslation: TranslationState = TranslationState(),
     val whatsNewTranslation: TranslationState = TranslationState(),
+    val descriptionTranslation: TranslationState = TranslationState(),
     val isLanguagePickerVisible: Boolean = false,
     val languagePickerTarget: TranslationTarget? = null,
     val deviceLanguageCode: String = "en",
@@ -109,6 +108,4 @@ data class DetailsState(
     val handoff: PlatformRelease? = null,
     val releaseLines: ImmutableMap<Long, String> = persistentMapOf(),
     val selectedAppLabel: String? = null,
-    val reviewSummary: RatingSummaryUi? = null,
-    val topReviews: ImmutableList<ReviewUi> = persistentListOf(),
 )

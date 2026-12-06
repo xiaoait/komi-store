@@ -160,6 +160,10 @@ fun TweaksRoot(
                 coroutineScope.launch { toastState.success(getString(Res.string.translation_deepl_saved)) }
             }
 
+            TweaksEvent.OnGoogleCredentialsSaved -> {
+                coroutineScope.launch { toastState.success(getString(Res.string.translation_google_saved)) }
+            }
+
             TweaksEvent.OnMicrosoftTranslatorCredentialsSaved -> {
                 coroutineScope.launch { toastState.success(getString(Res.string.translation_microsoft_saved)) }
             }

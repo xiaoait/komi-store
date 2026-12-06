@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
+import zed.rainxch.core.domain.model.settings.TranslationProvider
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.icon.KomiIcon
@@ -50,6 +51,13 @@ import zed.rainxch.githubstore.core.presentation.res.translation_card_subtitle_t
 import zed.rainxch.githubstore.core.presentation.res.translation_card_target_label
 import zed.rainxch.githubstore.core.presentation.res.translation_card_title
 import zed.rainxch.githubstore.core.presentation.res.translation_card_translate_to
+import zed.rainxch.githubstore.core.presentation.res.translation_card_translated_by
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_bing
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_deepl
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_google
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_libre
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_microsoft
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_youdao
 
 @Composable
 fun TranslationCard(
@@ -115,9 +123,33 @@ fun TranslationCard(
                     color = colors.onSurfaceVariant,
                 )
             }
+
+            if (state.translatedText != null && state.provider != null) {
+                Spacer(Modifier.height(8.dp))
+                KomiText(
+                    text =
+                        stringResource(
+                            Res.string.translation_card_translated_by,
+                            providerLabel(state.provider),
+                        ),
+                    role = KomiTextRole.Body,
+                    color = colors.onSurfaceVariant,
+                )
+            }
         }
     }
 }
+
+@Composable
+private fun providerLabel(provider: TranslationProvider): String =
+    when (provider) {
+        TranslationProvider.BING -> stringResource(Res.string.translation_provider_bing)
+        TranslationProvider.GOOGLE -> stringResource(Res.string.translation_provider_google)
+        TranslationProvider.YOUDAO -> stringResource(Res.string.translation_provider_youdao)
+        TranslationProvider.LIBRE_TRANSLATE -> stringResource(Res.string.translation_provider_libre)
+        TranslationProvider.DEEPL -> stringResource(Res.string.translation_provider_deepl)
+        TranslationProvider.MICROSOFT -> stringResource(Res.string.translation_provider_microsoft)
+    }
 
 @Composable
 private fun Header(

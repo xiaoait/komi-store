@@ -529,6 +529,11 @@ class TweaksViewModel(
             }
         }
         viewModelScope.launch {
+            tweaksRepository.getGoogleApiKey().collect { apiKey ->
+                _state.update { it.copy(googleApiKey = apiKey) }
+            }
+        }
+        viewModelScope.launch {
             tweaksRepository.getMicrosoftTranslatorKey().collect { key ->
                 _state.update { it.copy(microsoftTranslatorKey = key) }
             }
@@ -581,6 +586,11 @@ class TweaksViewModel(
         viewModelScope.launch {
             tweaksRepository.getAutoTranslateTargetLang().collect { tag ->
                 _state.update { it.copy(autoTranslateTargetLang = tag) }
+            }
+        }
+        viewModelScope.launch {
+            tweaksRepository.getUseSelectedTranslationProviderOnly().collect { enabled ->
+                _state.update { it.copy(useSelectedTranslationProviderOnly = enabled) }
             }
         }
     }
@@ -1071,6 +1081,14 @@ class TweaksViewModel(
 
             is TweaksAction.OnTranslationProviderSelected -> {
                 when (action.provider) {
+                    TranslationProvider.BING -> {
+                        _state.update { it.copy(draftTranslationProvider = null) }
+                        viewModelScope.launch {
+                            tweaksRepository.setTranslationProvider(action.provider)
+                            _events.send(TweaksEvent.OnTranslationProviderSaved)
+                        }
+                    }
+
                     TranslationProvider.GOOGLE -> {
                         _state.update { it.copy(draftTranslationProvider = null) }
                         viewModelScope.launch {
@@ -1236,6 +1254,34 @@ class TweaksViewModel(
                 }
             }
 
+            is TweaksAction.OnGoogleApiKeyChanged -> {
+                _state.update { it.copy(googleApiKey = action.apiKey) }
+            }
+
+            TweaksAction.OnGoogleApiKeyVisibilityToggle -> {
+                _state.update {
+                    it.copy(isGoogleApiKeyVisible = !it.isGoogleApiKeyVisible)
+                }
+            }
+
+            TweaksAction.OnGoogleCredentialsSave -> {
+                val current = _state.value
+                viewModelScope.launch {
+                    tweaksRepository.setGoogleApiKey(current.googleApiKey)
+                    val shouldActivate =
+                        current.googleApiKey.isNotBlank() &&
+                            (
+                                current.translationProvider != TranslationProvider.GOOGLE ||
+                                    current.draftTranslationProvider == TranslationProvider.GOOGLE
+                            )
+                    if (shouldActivate) {
+                        tweaksRepository.setTranslationProvider(TranslationProvider.GOOGLE)
+                    }
+                    _state.update { it.copy(draftTranslationProvider = null) }
+                    _events.send(TweaksEvent.OnGoogleCredentialsSaved)
+                }
+            }
+
             is TweaksAction.OnMicrosoftTranslatorKeyChanged -> {
                 _state.update { it.copy(microsoftTranslatorKey = action.key) }
             }
@@ -1283,6 +1329,12 @@ class TweaksViewModel(
             is TweaksAction.OnAutoTranslateEnabledToggle -> {
                 viewModelScope.launch {
                     tweaksRepository.setAutoTranslateEnabled(action.enabled)
+                }
+            }
+
+            is TweaksAction.OnUseSelectedTranslationProviderOnlyToggle -> {
+                viewModelScope.launch {
+                    tweaksRepository.setUseSelectedTranslationProviderOnly(action.enabled)
                 }
             }
 
@@ -1518,7 +1570,7 @@ class TweaksViewModel(
                                     }
                                 val translation =
                                     async {
-                                        runProbe(config, "https://translate.disroot.org")
+                                        runProbe(config, "https://www.bing.com/translator")
                                     }
                                 Triple(search.await(), download.await(), translation.await())
                             }

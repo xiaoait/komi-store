@@ -236,6 +236,14 @@ sealed interface TweaksAction {
 
     data object OnDeeplCredentialsSave : TweaksAction
 
+    data class OnGoogleApiKeyChanged(
+        val apiKey: String,
+    ) : TweaksAction
+
+    data object OnGoogleApiKeyVisibilityToggle : TweaksAction
+
+    data object OnGoogleCredentialsSave : TweaksAction
+
     data class OnMicrosoftTranslatorKeyChanged(
         val key: String,
     ) : TweaksAction
@@ -249,6 +257,10 @@ sealed interface TweaksAction {
     data object OnMicrosoftTranslatorCredentialsSave : TweaksAction
 
     data class OnAutoTranslateEnabledToggle(
+        val enabled: Boolean,
+    ) : TweaksAction
+
+    data class OnUseSelectedTranslationProviderOnlyToggle(
         val enabled: Boolean,
     ) : TweaksAction
 

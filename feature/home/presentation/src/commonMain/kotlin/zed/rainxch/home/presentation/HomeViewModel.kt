@@ -5,17 +5,23 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.jetbrains.compose.resources.getString
 import zed.rainxch.core.domain.getPlatform
 import zed.rainxch.core.domain.helpers.ShareManager
@@ -37,6 +43,7 @@ import zed.rainxch.core.domain.repository.StarredRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.repository.UserSessionRepository
 import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
+import zed.rainxch.details.domain.repository.TranslationRepository
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_share_link
 import zed.rainxch.githubstore.core.presentation.res.home_failed_to_load_repositories
@@ -57,6 +64,7 @@ class HomeViewModel(
     private val hiddenReposRepository: HiddenReposRepository,
     private val userSessionRepository: UserSessionRepository,
     private val browseFilterStore: BrowseFilterStore,
+    private val translationRepository: TranslationRepository,
     private val logger: KomiStoreLogger,
     private val shareManager: ShareManager,
 ) : ViewModel() {
@@ -73,6 +81,8 @@ class HomeViewModel(
     private var hasLoadedInitialData = false
     private var loadJob: Job? = null
     private var loadMoreJob: Job? = null
+    private var descriptionTranslationJob: Job? = null
+    private val translatedDescriptions = mutableMapOf<Long, String>()
 
     private var selectedPlatform: DiscoveryPlatform = DiscoveryPlatform.All
     private var installedById: Map<Long, List<InstalledApp>> = emptyMap()
@@ -100,6 +110,7 @@ class HomeViewModel(
                     observeBrowseFilter()
                     observeHideSeenEnabled()
                     observeRepoGridLayout()
+                    observeAutoTranslateSetting()
                     loadChart(ChartTab.Trending, isRefresh = false)
                     hasLoadedInitialData = true
                 }
@@ -231,6 +242,8 @@ class HomeViewModel(
         viewModelScope.launch { _events.send(HomeEvent.OnScrollToListTop) }
         if (!cache.getValue(chart).loaded) {
             loadChart(chart, isRefresh = false)
+        } else {
+            translateVisibleDescriptions()
         }
     }
 
@@ -296,6 +309,7 @@ class HomeViewModel(
                 }
             }
             rebuild()
+            translateVisibleDescriptions()
         } catch (t: CancellationException) {
             throw t
         } catch (t: Throwable) {
@@ -338,6 +352,73 @@ class HomeViewModel(
         }
     }
 
+    private fun translateVisibleDescriptions() {
+        descriptionTranslationJob?.cancel()
+        descriptionTranslationJob =
+            viewModelScope.launch {
+                val target = autoTranslateTarget() ?: return@launch
+                val pending =
+                    cache
+                        .getValue(selectedChart)
+                        .repos
+                        .filterVisible()
+                        .filter { repo -> !repo.description.isNullOrBlank() && repo.id !in translatedDescriptions }
+                if (pending.isEmpty()) return@launch
+                val semaphore = Semaphore(MAX_CONCURRENT_TRANSLATIONS)
+                val translated =
+                    coroutineScope {
+                        pending
+                            .map { repo ->
+                                async {
+                                    semaphore.withPermit {
+                                        repo.id to translateDescription(repo.description.orEmpty(), target)
+                                    }
+                                }
+                            }.awaitAll()
+                    }
+                var changed = false
+                translated.forEach { (id, text) ->
+                    if (text != null) {
+                        translatedDescriptions[id] = text
+                        changed = true
+                    }
+                }
+                if (changed) rebuild()
+            }
+    }
+
+    private suspend fun translateDescription(
+        text: String,
+        targetLanguage: String,
+    ): String? =
+        try {
+            translationRepository.translate(text = text, targetLanguage = targetLanguage).translatedText
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("Description translation failed for one card: ${e.message}")
+            null
+        }
+
+    private suspend fun autoTranslateTarget(): String? =
+        try {
+            if (!tweaksRepository.getAutoTranslateEnabled().first()) {
+                null
+            } else {
+                val explicitTarget = tweaksRepository.getAutoTranslateTargetLang().first()
+                val appLanguage = tweaksRepository.getAppLanguage().first()
+                val deviceLanguage = translationRepository.getDeviceLanguageCode()
+                sequenceOf(explicitTarget, appLanguage, deviceLanguage)
+                    .mapNotNull { it?.trim() }
+                    .firstOrNull { it.isNotEmpty() }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.debug("Description auto-translate skipped: could not read the settings (${t.message})")
+            null
+        }
+
     private fun rebuild() {
         val c = cache.getValue(selectedChart)
         val visible =
@@ -366,17 +447,27 @@ class HomeViewModel(
 
     private fun GithubRepoSummary.toCard(): HomeRepoCardUi {
         val apps = installedById[id].orEmpty()
-        return toHomeRepoCardUi(
-            repo = this,
-            isInstalled = apps.any { it.isReallyInstalled() },
-            isUpdateAvailable = apps.any { it.hasActualUpdate() },
-            isFavourite = id in favouriteIds,
-            isStarred = id in starredIds,
-            isSeen = id in seenIds,
-            isCurrentUserOwner =
-                currentUserLogin != null &&
-                    owner.login.equals(currentUserLogin, ignoreCase = true),
-        )
+        val card =
+            toHomeRepoCardUi(
+                repo = this,
+                isInstalled = apps.any { it.isReallyInstalled() },
+                isUpdateAvailable = apps.any { it.hasActualUpdate() },
+                isFavourite = id in favouriteIds,
+                isStarred = id in starredIds,
+                isSeen = id in seenIds,
+                isCurrentUserOwner =
+                    currentUserLogin != null &&
+                        owner.login.equals(currentUserLogin, ignoreCase = true),
+            )
+        val translated = translatedDescriptions[id]
+        return if (translated != null) {
+            card.copy(
+                description = translated,
+                rawRepository = card.rawRepository.copy(description = translated),
+            )
+        } else {
+            card
+        }
     }
 
     private fun syncSystemState() {
@@ -451,6 +542,22 @@ class HomeViewModel(
         }
     }
 
+    private fun observeAutoTranslateSetting() {
+        viewModelScope.launch {
+            tweaksRepository.getAutoTranslateEnabled().distinctUntilChanged().collect { enabled ->
+                if (enabled) {
+                    translateVisibleDescriptions()
+                } else {
+                    descriptionTranslationJob?.cancel()
+                    if (translatedDescriptions.isNotEmpty()) {
+                        translatedDescriptions.clear()
+                        rebuild()
+                    }
+                }
+            }
+        }
+    }
+
     private fun observeCurrentUser() {
         viewModelScope.launch {
             userSessionRepository.getUser().collect { user ->
@@ -482,5 +589,10 @@ class HomeViewModel(
         super.onCleared()
         loadJob?.cancel()
         loadMoreJob?.cancel()
+        descriptionTranslationJob?.cancel()
+    }
+
+    private companion object {
+        const val MAX_CONCURRENT_TRANSLATIONS = 4
     }
 }

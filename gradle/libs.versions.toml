@@ -68,13 +68,18 @@ compose-rules = "0.6.0"
 flatpak-gradle-generator = "1.8.0"
 
 projectApplicationId = "zed.rainxch.githubstore"
-projectVersionName = "1.9.4"
-projectVersionCode = "23"
+projectVersionName = "1.9.4.26"
+projectVersionCode = "49"
 projectMinSdkVersion = "26"
 projectTargetSdkVersion = "37"
 projectCompileSdkVersion = "37"
 
+cronet-embedded = "500.1.0"
+
 [libraries]
+# Chromium
+cronet-embedded = { module = "org.chromium.net:cronet-embedded", version.ref = "cronet-embedded" }
+
 # Kotlin
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }

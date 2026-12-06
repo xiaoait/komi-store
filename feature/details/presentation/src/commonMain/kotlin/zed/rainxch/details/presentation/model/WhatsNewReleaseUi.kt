@@ -5,4 +5,5 @@ data class WhatsNewReleaseUi(
     val tagName: String,
     val publishedDate: String,
     val body: String,
+    val translation: TranslationState = TranslationState(),
 )

@@ -24,6 +24,7 @@ dependencyResolutionManagement {
                 includeGroupAndSubgroups("androidx")
                 includeGroupAndSubgroups("com.android")
                 includeGroupAndSubgroups("com.google")
+                includeGroupAndSubgroups("org.chromium.net")
             }
         }
         mavenCentral()
@@ -60,7 +61,6 @@ include(":feature:dev-profile:domain")
 include(":feature:repo-pages:domain")
 include(":feature:repo-pages:data")
 include(":feature:repo-pages:presentation")
-include(":feature:reviews:presentation")
 include(":feature:favourites:data")
 include(":feature:favourites:domain")
 include(":feature:favourites:presentation")

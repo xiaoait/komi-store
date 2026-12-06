@@ -272,6 +272,13 @@ class TweaksRepositoryImpl(
         ksafe.safePut(K_TRANSLATION_PROVIDER, provider.name)
     }
 
+    override fun getUseSelectedTranslationProviderOnly(): Flow<Boolean> = gatedGetFlow(K_USE_SELECTED_TRANSLATION_PROVIDER_ONLY, false)
+
+    override suspend fun setUseSelectedTranslationProviderOnly(enabled: Boolean) {
+        migrationDeferred.await()
+        ksafe.put(K_USE_SELECTED_TRANSLATION_PROVIDER_ONLY, enabled)
+    }
+
     override fun getYoudaoAppKey(): Flow<String> = gatedGetFlow(K_YOUDAO_APP_KEY, "")
 
     override suspend fun setYoudaoAppKey(appKey: String) {
@@ -310,6 +317,14 @@ class TweaksRepositoryImpl(
         migrationDeferred.await()
         val trimmed = authKey.trim()
         if (trimmed.isEmpty()) ksafe.safeDelete(K_DEEPL_AUTH_KEY) else ksafe.safePut(K_DEEPL_AUTH_KEY, trimmed)
+    }
+
+    override fun getGoogleApiKey(): Flow<String> = gatedGetFlow(K_GOOGLE_API_KEY, "")
+
+    override suspend fun setGoogleApiKey(apiKey: String) {
+        migrationDeferred.await()
+        val trimmed = apiKey.trim()
+        if (trimmed.isEmpty()) ksafe.safeDelete(K_GOOGLE_API_KEY) else ksafe.safePut(K_GOOGLE_API_KEY, trimmed)
     }
 
     override fun getMicrosoftTranslatorKey(): Flow<String> = gatedGetFlow(K_MS_KEY, "")
@@ -592,11 +607,13 @@ class TweaksRepositoryImpl(
         private const val K_SCROLLBAR_ENABLED = "scrollbar_enabled"
         private const val K_DISPLAY_MODE_ID = "display_mode_id"
         private const val K_TRANSLATION_PROVIDER = "translation_provider"
+        private const val K_USE_SELECTED_TRANSLATION_PROVIDER_ONLY = "use_selected_translation_provider_only"
         private const val K_YOUDAO_APP_KEY = "youdao_app_key"
         private const val K_YOUDAO_APP_SECRET = "youdao_app_secret"
         private const val K_LIBRE_BASE_URL = "libre_translate_base_url"
         private const val K_LIBRE_API_KEY = "libre_translate_api_key"
         private const val K_DEEPL_AUTH_KEY = "deepl_auth_key"
+        private const val K_GOOGLE_API_KEY = "google_api_key"
         private const val K_MS_KEY = "microsoft_translator_key"
         private const val K_MS_REGION = "microsoft_translator_region"
         private const val K_APP_LANGUAGE = "app_language"

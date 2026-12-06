@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,7 +34,11 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
+import zed.rainxch.core.domain.model.settings.TranslationProvider
 import zed.rainxch.core.presentation.components.bars.KomiTopBar
+import zed.rainxch.core.presentation.components.buttons.KomiButton
+import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
+import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.markdown.MarkdownImageTransformer
 import zed.rainxch.core.presentation.components.markdown.githubStoreMarkdownComponents
 import zed.rainxch.core.presentation.components.markdown.rememberMarkdownColors
@@ -44,8 +50,21 @@ import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.details.presentation.components.LanguagePicker
 import zed.rainxch.details.presentation.components.TranslationCard
+import zed.rainxch.details.presentation.model.SupportedLanguages
+import zed.rainxch.details.presentation.model.TranslationState
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.details_whats_new_screen_title
+import zed.rainxch.githubstore.core.presentation.res.translation_card_cancel
+import zed.rainxch.githubstore.core.presentation.res.translation_card_show_original
+import zed.rainxch.githubstore.core.presentation.res.translation_card_show_translation
+import zed.rainxch.githubstore.core.presentation.res.translation_card_translate_to
+import zed.rainxch.githubstore.core.presentation.res.translation_card_translated_by
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_bing
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_deepl
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_google
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_libre
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_microsoft
+import zed.rainxch.githubstore.core.presentation.res.translation_provider_youdao
 
 @Composable
 fun WhatsNewRoot(
@@ -77,12 +96,12 @@ fun WhatsNewRoot(
 private fun WhatsNewScreen(
     state: DetailsWhatsNewState,
     onBack: () -> Unit,
-    onTranslate: (String) -> Unit,
-    onToggleTranslation: () -> Unit,
+    onTranslate: (Long, String) -> Unit,
+    onToggleTranslation: (Long) -> Unit,
     onPickLanguage: () -> Unit,
     onDismissLanguagePicker: () -> Unit,
     onLanguageQueryChange: (String) -> Unit,
-    onClearTranslation: () -> Unit,
+    onClearTranslation: (Long) -> Unit,
 ) {
     val isDark = isSystemInDarkTheme()
     val probeClient = koinInject<HttpClient>(qualifier = named("test"))
@@ -94,6 +113,13 @@ private fun WhatsNewScreen(
             githubStoreMarkdownComponents(imageTransformer, isDark)
         }
     val personalityColors = LocalPersonality.current.colors
+    val latestRelease = state.releases.firstOrNull()
+    val effectiveTargetCode =
+        latestRelease?.translation?.targetLanguageCode ?: state.deviceLanguageCode
+    val effectiveTargetName =
+        latestRelease?.translation?.targetLanguageDisplayName
+            ?: SupportedLanguages.all.firstOrNull { it.code == effectiveTargetCode }?.displayName
+            ?: effectiveTargetCode
 
     KomiScaffold(
         topBar = {
@@ -139,15 +165,17 @@ private fun WhatsNewScreen(
                             )
                         }
 
-                        item(key = "translation_card") {
-                            TranslationCard(
-                                state = state.translation,
-                                deviceLanguageCode = state.deviceLanguageCode,
-                                onPickLanguage = onPickLanguage,
-                                onTranslate = onTranslate,
-                                onToggle = onToggleTranslation,
-                                onCancel = onClearTranslation,
-                            )
+                        if (latestRelease != null) {
+                            item(key = "translation_card") {
+                                TranslationCard(
+                                    state = latestRelease.translation,
+                                    deviceLanguageCode = state.deviceLanguageCode,
+                                    onPickLanguage = onPickLanguage,
+                                    onTranslate = { code -> onTranslate(latestRelease.id, code) },
+                                    onToggle = { onToggleTranslation(latestRelease.id) },
+                                    onCancel = { onClearTranslation(latestRelease.id) },
+                                )
+                            }
                         }
 
                         items(items = state.releases, key = { it.id }) { release ->
@@ -184,6 +212,16 @@ private fun WhatsNewScreen(
                                     )
                                 }
 
+                                if (release.id != latestRelease?.id) {
+                                    ReleaseTranslateAction(
+                                        translation = release.translation,
+                                        targetLanguageDisplayName = effectiveTargetName,
+                                        onTranslate = { onTranslate(release.id, effectiveTargetCode) },
+                                        onToggle = { onToggleTranslation(release.id) },
+                                        onCancel = { onClearTranslation(release.id) },
+                                    )
+                                }
+
                                 Spacer(Modifier.height(6.dp))
 
                                 Markdown(
@@ -206,13 +244,100 @@ private fun WhatsNewScreen(
         isVisible = state.isLanguagePickerVisible,
         query = state.languagePickerQuery,
         languages = state.filteredLanguages,
-        selectedLanguageCode = state.translation.targetLanguageCode ?: state.deviceLanguageCode,
+        selectedLanguageCode = effectiveTargetCode,
         deviceLanguageCode = state.deviceLanguageCode,
         onQueryChange = onLanguageQueryChange,
         onLanguageSelected = { lang ->
             onDismissLanguagePicker()
-            onTranslate(lang.code)
+            latestRelease?.id?.let { onTranslate(it, lang.code) }
         },
         onDismiss = onDismissLanguagePicker,
     )
 }
+
+@Composable
+private fun ReleaseTranslateAction(
+    translation: TranslationState,
+    targetLanguageDisplayName: String,
+    onTranslate: () -> Unit,
+    onToggle: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPersonality.current.colors
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        when {
+            translation.isTranslating -> {
+                KomiButton(
+                    onClick = onCancel,
+                    label = stringResource(Res.string.translation_card_cancel),
+                    variant = KomiButtonVariant.Outline,
+                    loading = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            translation.translatedText != null -> {
+                KomiButton(
+                    onClick = onToggle,
+                    label =
+                        if (translation.isShowingTranslation) {
+                            stringResource(Res.string.translation_card_show_original)
+                        } else {
+                            stringResource(Res.string.translation_card_show_translation)
+                        },
+                    variant = KomiButtonVariant.Outline,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            else -> {
+                KomiButton(
+                    onClick = onTranslate,
+                    label =
+                        stringResource(
+                            Res.string.translation_card_translate_to,
+                            targetLanguageDisplayName,
+                        ),
+                    variant = KomiButtonVariant.Primary,
+                    leadingIcon = Icons.Outlined.Translate,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        if (translation.error != null) {
+            KomiText(
+                text = translation.error,
+                role = KomiTextRole.Body,
+                color = colors.error,
+            )
+        }
+
+        if (translation.translatedText != null && translation.provider != null) {
+            KomiText(
+                text =
+                    stringResource(
+                        Res.string.translation_card_translated_by,
+                        providerLabel(translation.provider),
+                    ),
+                role = KomiTextRole.Body,
+                color = colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun providerLabel(provider: TranslationProvider): String =
+    when (provider) {
+        TranslationProvider.BING -> stringResource(Res.string.translation_provider_bing)
+        TranslationProvider.GOOGLE -> stringResource(Res.string.translation_provider_google)
+        TranslationProvider.YOUDAO -> stringResource(Res.string.translation_provider_youdao)
+        TranslationProvider.LIBRE_TRANSLATE -> stringResource(Res.string.translation_provider_libre)
+        TranslationProvider.DEEPL -> stringResource(Res.string.translation_provider_deepl)
+        TranslationProvider.MICROSOFT -> stringResource(Res.string.translation_provider_microsoft)
+    }

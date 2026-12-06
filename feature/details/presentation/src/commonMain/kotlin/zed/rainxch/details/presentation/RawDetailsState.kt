@@ -11,8 +11,6 @@ import zed.rainxch.core.domain.model.account.github.GithubUserProfile
 import zed.rainxch.core.domain.model.apk.ApkInspection
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
-import zed.rainxch.core.domain.model.reviews.RatingSummary
-import zed.rainxch.core.domain.model.reviews.Review
 import zed.rainxch.core.domain.model.system.SystemArchitecture
 import zed.rainxch.details.domain.model.ReleaseCategory
 import zed.rainxch.details.domain.model.RepoStats
@@ -69,6 +67,7 @@ internal data class RawDetailsState(
     val whatsNewMeasuredHeightPx: Float? = null,
     val aboutTranslation: TranslationState = TranslationState(),
     val whatsNewTranslation: TranslationState = TranslationState(),
+    val descriptionTranslation: TranslationState = TranslationState(),
     val isLanguagePickerVisible: Boolean = false,
     val languagePickerTarget: TranslationTarget? = null,
     val deviceLanguageCode: String = "en",
@@ -95,6 +94,4 @@ internal data class RawDetailsState(
     val deviceBuildReleaseIds: ImmutableSet<Long> = persistentSetOf(),
     val releaseLines: ImmutableMap<Long, String> = persistentMapOf(),
     val handoffPlatform: DiscoveryPlatform? = null,
-    val reviewSummary: RatingSummary? = null,
-    val topReviews: List<Review> = emptyList(),
 )
