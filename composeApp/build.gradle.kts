@@ -107,10 +107,10 @@ compose.desktop {
         mainClass = "zed.rainxch.githubstore.DesktopAppKt"
         nativeDistributions {
             packageName = "Komi-Store"
-            packageVersion =
-                libs.versions.projectVersionName
-                    .get()
-                    .toString()
+            // Windows Exe/Msi (jpackage) require MAJOR.MINOR.BUILD (3 numeric parts);
+            // projectVersionName is 4 parts (1.9.4.32), so derive the installer
+            // version from the monotonic versionCode instead.
+            packageVersion = "1.9.${libs.versions.projectVersionCode.get()}"
             vendor = "rainxchzed"
             includeAllModules = true
 
