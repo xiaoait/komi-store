@@ -64,6 +64,10 @@ internal fun RawDetailsState.toView(): DetailsState {
         whatsNewTranslation.visibleTranslation()?.let { translated ->
             selectedRelease?.copy(description = translated)
         } ?: selectedRelease
+    val displayedRepository =
+        descriptionTranslation.visibleTranslation()?.let { translated ->
+            repository?.copy(description = translated)
+        } ?: repository
 
     return DetailsState(
         isLoading = isLoading,
@@ -72,7 +76,7 @@ internal fun RawDetailsState.toView(): DetailsState {
         refreshCooldownUntilEpochMs = refreshCooldownUntilEpochMs,
         errorMessage = errorMessage,
         userProfile = userProfile,
-        repository = repository,
+        repository = displayedRepository,
         primaryAsset = primaryAsset,
         installableAssets = installableAssets.toImmutableList(),
         selectedRelease = displayedWhatsNew,
@@ -110,6 +114,7 @@ internal fun RawDetailsState.toView(): DetailsState {
         whatsNewMeasuredHeightPx = whatsNewMeasuredHeightPx,
         aboutTranslation = aboutTranslation,
         whatsNewTranslation = whatsNewTranslation,
+        descriptionTranslation = descriptionTranslation,
         isLanguagePickerVisible = isLanguagePickerVisible,
         languagePickerTarget = languagePickerTarget,
         deviceLanguageCode = deviceLanguageCode,
@@ -120,6 +125,8 @@ internal fun RawDetailsState.toView(): DetailsState {
         pendingInstallFilePath = pendingInstallFilePath,
         showUninstallConfirmation = showUninstallConfirmation,
         showUnlinkConfirmation = showUnlinkConfirmation,
+        isLinkingToLibrary = isLinkingToLibrary,
+        linkCandidates = linkCandidates.toImmutableList(),
         attestationStatus = attestationStatus,
         stalledStableSinceDays = stalledStableSinceDays,
         mergedChangelog = mergedChangelog,

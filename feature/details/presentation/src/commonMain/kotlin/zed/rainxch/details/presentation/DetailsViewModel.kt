@@ -8,6 +8,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -26,22 +27,26 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format
 import kotlinx.datetime.format.char
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.apps.domain.repository.AppsRepository
 import zed.rainxch.core.domain.helpers.BrowserHelper
 import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.account.github.GithubRelease
+import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
 import zed.rainxch.core.domain.model.account.github.isEffectivelyPreRelease
 import zed.rainxch.core.domain.model.apk.ApkPackageInfo
 import zed.rainxch.core.domain.model.error.RateLimitException
 import zed.rainxch.core.domain.model.error.RefreshError
 import zed.rainxch.core.domain.model.error.RefreshException
+import zed.rainxch.core.domain.model.installation.DeviceApp
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.InstallerType
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
@@ -65,6 +70,7 @@ import zed.rainxch.core.domain.system.InstallPolicy
 import zed.rainxch.core.domain.system.Installer
 import zed.rainxch.core.domain.system.OrchestratedDownload
 import zed.rainxch.core.domain.system.PackageMonitor
+import zed.rainxch.core.domain.system.RepoMatchScoring
 import zed.rainxch.core.domain.system.phase
 import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
 import zed.rainxch.core.domain.utils.AssetFilter
@@ -80,6 +86,7 @@ import zed.rainxch.details.domain.model.ApkValidationResult
 import zed.rainxch.details.domain.model.FingerprintCheckResult
 import zed.rainxch.details.domain.model.ReleaseCategory
 import zed.rainxch.details.domain.model.SaveInstalledAppParams
+import zed.rainxch.details.domain.model.TranslationFailedException
 import zed.rainxch.details.domain.model.UpdateInstalledAppParams
 import zed.rainxch.details.domain.repository.DetailsRepository
 import zed.rainxch.details.domain.repository.TranslationRepository
@@ -100,8 +107,11 @@ import zed.rainxch.details.presentation.utils.autoTranslateTargetLanguage
 import zed.rainxch.details.presentation.utils.shouldAutoTranslate
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.added_to_favourites
+import zed.rainxch.githubstore.core.presentation.res.app_linked_success
+import zed.rainxch.githubstore.core.presentation.res.details_link_to_library_not_installed
 import zed.rainxch.githubstore.core.presentation.res.details_unlink_external_app_failure
 import zed.rainxch.githubstore.core.presentation.res.details_unlink_external_app_success
+import zed.rainxch.githubstore.core.presentation.res.external_import_error_link_failed
 import zed.rainxch.githubstore.core.presentation.res.failed_to_load
 import zed.rainxch.githubstore.core.presentation.res.failed_to_load_details
 import zed.rainxch.githubstore.core.presentation.res.failed_to_open_app
@@ -118,6 +128,7 @@ import zed.rainxch.githubstore.core.presentation.res.star_added
 import zed.rainxch.githubstore.core.presentation.res.star_removed
 import zed.rainxch.githubstore.core.presentation.res.star_sign_in_required
 import zed.rainxch.githubstore.core.presentation.res.translation_failed
+import zed.rainxch.githubstore.core.presentation.res.translation_failed_with_reason
 import zed.rainxch.githubstore.core.presentation.res.update_package_mismatch
 import zed.rainxch.githubstore.core.presentation.res.variant_first_pin_toast
 import zed.rainxch.githubstore.core.presentation.res.variant_first_pin_toast_generic
@@ -157,6 +168,7 @@ class DetailsViewModel(
     private val attestationVerifier: AttestationVerifier,
     private val downloadOrchestrator: DownloadOrchestrator,
     private val externalImportRepository: ExternalImportRepository,
+    private val appsRepository: AppsRepository,
     private val apkInspector: ApkInspector,
     private val systemInstallSerializer: zed.rainxch.core.domain.system.SystemInstallSerializer,
     private val userSessionRepository: UserSessionRepository,
@@ -177,6 +189,7 @@ class DetailsViewModel(
     private var currentAssetName: String? = null
     private var aboutTranslationJob: Job? = null
     private var whatsNewTranslationJob: Job? = null
+    private var descriptionTranslationJob: Job? = null
 
     // Set once the user picks a release, asset, channel or installed app; an update check then
     // leaves the selection where they put it.
@@ -207,6 +220,8 @@ class DetailsViewModel(
 
     private val rateLimited = AtomicBoolean(false)
 
+    private var linkToLibraryJob: Job? = null
+
     init {
         observeOrchestratorForDisplay()
         observeAutoTranslateSetting()
@@ -221,6 +236,7 @@ class DetailsViewModel(
                 .collect { enabled ->
                     aboutTranslationJob?.cancel()
                     whatsNewTranslationJob?.cancel()
+                    descriptionTranslationJob?.cancel()
                     if (enabled) {
                         maybeAutoTranslate(
                             readmeBody = _state.value.readmeMarkdown,
@@ -231,6 +247,7 @@ class DetailsViewModel(
                             it.copy(
                                 aboutTranslation = TranslationState(),
                                 whatsNewTranslation = TranslationState(),
+                                descriptionTranslation = TranslationState(),
                             )
                         }
                     }
@@ -284,6 +301,128 @@ class DetailsViewModel(
                     ),
                 )
             }
+        }
+    }
+
+    private fun linkToLibrary() {
+        val repo = _state.value.repository ?: return
+        if (_state.value.installedApp != null) return
+        if (_state.value.isLinkingToLibrary) return
+        linkToLibraryJob?.cancel()
+        linkToLibraryJob =
+            viewModelScope.launch {
+                _state.update { it.copy(isLinkingToLibrary = true, linkCandidates = emptyList()) }
+                try {
+                    val deviceApps = withContext(Dispatchers.IO) { packageMonitor.getAllInstalledApps() }
+                    val ranked =
+                        deviceApps
+                            .map { app ->
+                                app to
+                                    RepoMatchScoring.scoreAppForRepo(
+                                        appLabel = app.appName,
+                                        packageName = app.packageName,
+                                        repoOwner = repo.owner.login,
+                                        repoName = repo.name,
+                                    )
+                            }.filter { it.second >= RepoMatchScoring.REVERSE_CONFIDENT_THRESHOLD }
+                            .sortedByDescending { it.second }
+                    when {
+                        ranked.isEmpty() -> {
+                            _state.update { it.copy(isLinkingToLibrary = false) }
+                            _events.send(
+                                DetailsEvent.OnMessage(
+                                    getString(Res.string.details_link_to_library_not_installed),
+                                ),
+                            )
+                        }
+
+                        ranked.size == 1 ||
+                            ranked[0].second - ranked[1].second >= RepoMatchScoring.REVERSE_CLEAR_MARGIN -> {
+                            linkDeviceApp(ranked[0].first, repo)
+                        }
+
+                        else -> {
+                            _state.update {
+                                it.copy(
+                                    isLinkingToLibrary = false,
+                                    linkCandidates = ranked.map { scored -> scored.first },
+                                )
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    _state.update { it.copy(isLinkingToLibrary = false) }
+                    throw e
+                } catch (e: Exception) {
+                    logger.error("Link to library failed: ${e.message}")
+                    _state.update { it.copy(isLinkingToLibrary = false) }
+                    _events.send(
+                        DetailsEvent.OnMessage(
+                            getString(Res.string.external_import_error_link_failed),
+                        ),
+                    )
+                }
+            }
+    }
+
+    private fun selectLinkCandidate(packageName: String) {
+        val repo = _state.value.repository ?: return
+        val deviceApp = _state.value.linkCandidates.firstOrNull { it.packageName == packageName } ?: return
+        viewModelScope.launch { linkDeviceApp(deviceApp, repo) }
+    }
+
+    private suspend fun linkDeviceApp(
+        deviceApp: DeviceApp,
+        repo: GithubRepoSummary,
+    ) {
+        _state.update { it.copy(isLinkingToLibrary = false, linkCandidates = emptyList()) }
+        try {
+            val repoInfo =
+                appsRepository.fetchRepoInfo(
+                    owner = repo.owner.login,
+                    repo = repo.name,
+                    sourceHost = repo.sourceHost,
+                )
+            if (repoInfo == null) {
+                _events.send(
+                    DetailsEvent.OnMessage(
+                        getString(Res.string.external_import_error_link_failed),
+                    ),
+                )
+                return
+            }
+            appsRepository.linkAppToRepo(deviceApp, repoInfo, sourceHost = repo.sourceHost)
+            try {
+                externalImportRepository.linkManually(
+                    packageName = deviceApp.packageName,
+                    owner = repo.owner.login,
+                    repo = repo.name,
+                    source = "details-reverse",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("external_links upsert failed for ${deviceApp.packageName}: ${e.message}")
+            }
+            _events.send(
+                DetailsEvent.OnMessage(
+                    getString(
+                        Res.string.app_linked_success,
+                        deviceApp.appName,
+                        repo.owner.login,
+                        repo.name,
+                    ),
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Link to library failed for ${deviceApp.packageName}: ${e.message}")
+            _events.send(
+                DetailsEvent.OnMessage(
+                    getString(Res.string.external_import_error_link_failed),
+                ),
+            )
         }
     }
 
@@ -384,6 +523,24 @@ class DetailsViewModel(
 
             DetailsAction.OnConfirmUnlinkExternalApp -> {
                 confirmUnlinkExternalApp()
+            }
+
+            DetailsAction.OnLinkToLibrary -> {
+                linkToLibrary()
+            }
+
+            DetailsAction.OnCancelLinkToLibrary -> {
+                linkToLibraryJob?.cancel()
+                linkToLibraryJob = null
+                _state.update { it.copy(isLinkingToLibrary = false) }
+            }
+
+            DetailsAction.OnDismissLinkAppPicker -> {
+                _state.update { it.copy(linkCandidates = emptyList()) }
+            }
+
+            is DetailsAction.OnSelectLinkCandidate -> {
+                selectLinkCandidate(action.packageName)
             }
 
             is DetailsAction.DownloadAsset -> {
@@ -2812,9 +2969,11 @@ class DetailsViewModel(
                 val owner = repo.owner.login
                 val name = repo.name
 
+                descriptionTranslationJob?.cancel()
                 _state.value =
                     _state.value.copy(
                         repository = repo,
+                        descriptionTranslation = TranslationState(),
                         isFavourite = isFavorite == true,
                         isStarred = isStarred == true,
                     )
@@ -3012,11 +3171,13 @@ class DetailsViewModel(
 
                 val insights = computeReleaseInsights(allReleases, installedApp)
 
+                descriptionTranslationJob?.cancel()
                 _state.value =
                     _state.value.copy(
                         isLoading = false,
                         errorMessage = null,
                         repository = repo,
+                        descriptionTranslation = TranslationState(),
                         allReleases = allReleases,
                         releasePlatforms = platformsByRelease(allReleases),
                         deviceBuildReleaseIds = deviceBuildIds,
@@ -3425,6 +3586,27 @@ class DetailsViewModel(
                         notifyFailure = false,
                     )
             }
+
+            val repoDescription =
+                _state.value.repository?.description?.takeIf { description ->
+                    shouldAutoTranslate(
+                        text = description,
+                        targetLanguage = target,
+                        sourceLanguage = sourceLanguage,
+                        alreadyTranslated = _state.value.descriptionTranslation.translatedText != null,
+                    )
+                }
+            if (repoDescription != null) {
+                descriptionTranslationJob?.cancel()
+                descriptionTranslationJob =
+                    translateContent(
+                        text = repoDescription,
+                        targetLanguageCode = target,
+                        updateState = { ts -> _state.update { it.copy(descriptionTranslation = ts) } },
+                        getCurrentState = { _state.value.descriptionTranslation },
+                        notifyFailure = false,
+                    )
+            }
         }
     }
 
@@ -3483,21 +3665,28 @@ class DetailsViewModel(
                         targetLanguageCode = targetLanguageCode,
                         targetLanguageDisplayName = langDisplayName,
                         detectedSourceLanguage = result.detectedSourceLanguage,
+                        provider = result.provider,
                     ),
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logger.error("Translation failed: ${e.message}")
+                val failureText =
+                    if (e is TranslationFailedException) {
+                        getString(Res.string.translation_failed_with_reason, e.reason)
+                    } else {
+                        getString(Res.string.translation_failed)
+                    }
                 updateState(
                     getCurrentState().copy(
                         isTranslating = false,
-                        error = if (notifyFailure) getString(Res.string.translation_failed) else null,
+                        error = if (notifyFailure) failureText else null,
                     ),
                 )
                 if (notifyFailure) {
                     _events.send(
-                        DetailsEvent.OnMessage(getString(Res.string.translation_failed)),
+                        DetailsEvent.OnMessage(failureText),
                     )
                 }
             }

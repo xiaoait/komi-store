@@ -9,6 +9,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import zed.rainxch.core.domain.model.settings.TranslationProvider
 import zed.rainxch.details.domain.model.TranslationResult
 
 internal class LibreTranslator(
@@ -92,6 +93,7 @@ internal class LibreTranslator(
         return TranslationResult(
             translatedText = translation,
             detectedSourceLanguage = detected,
+            provider = TranslationProvider.LIBRE_TRANSLATE,
         )
     }
 

@@ -1,0 +1,108 @@
+name: Build Windows Installers
+
+# 简化版：只编 Windows（EXE + MSI + 便携版 zip），不要签名、不要 macOS/Linux。
+# 用法：把这个文件放进仓库的 .github/workflows/ 目录，推代码或在 Actions 页面点 Run workflow 即可。
+# 产物在那次运行的 Artifacts 里下载（windows-installers、windows-portable），保留 30 天。
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: '21'
+  JAVA_DISTRIBUTION: 'temurin'
+  GRADLE_OPTS: >-
+    -Dorg.gradle.daemon=false
+    -Dorg.gradle.parallel=true
+    -Dorg.gradle.caching=true
+    -Dorg.gradle.vfs.watch=false
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: false
+          gradle-home-cache-cleanup: true
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+        shell: bash
+
+      - name: Build Windows installers (EXE & MSI)
+        run: |
+          set -euo pipefail
+          retry() {
+            local n=1 max=3 delay=5
+            while true; do
+              echo "Attempt #$n: $*"
+              "$@" && break
+              [ $n -ge $max ] && { echo "Failed after $n attempts."; return 1; }
+              n=$((n+1)); echo "Retrying in ${delay}s..."; sleep $delay; delay=$((delay*2))
+            done
+          }
+          retry ./gradlew :composeApp:packageExe :composeApp:packageMsi :composeApp:createDistributable
+        shell: bash
+
+      # Flatten .exe + .msi into a single directory so the uploaded artifact
+      # zip contains them at the root.
+      - name: Stage Windows installers for upload
+        run: |
+          set -euo pipefail
+          mkdir -p windows-staging
+          cp composeApp/build/compose/binaries/main/exe/*.exe windows-staging/
+          cp composeApp/build/compose/binaries/main/msi/*.msi windows-staging/
+          ls -la windows-staging/
+        shell: bash
+
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installers
+          path: windows-staging/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 6
+
+      # Portable build: zip the jpackage app-image (launcher + bundled JRE) so
+      # users can unzip and run Komi-Store.exe with no installer.
+      - name: Stage Windows portable (zip app-image)
+        shell: pwsh
+        run: |
+          $line = (Select-String -Path 'gradle/libs.versions.toml' -Pattern 'projectVersionName' | Select-Object -First 1).Line
+          $version = [regex]::Match($line, '"(.*?)"').Groups[1].Value
+          if ([string]::IsNullOrWhiteSpace($version)) { Write-Error "Could not read projectVersionName"; exit 1 }
+          $appDir = "composeApp/build/compose/binaries/main/app/Komi-Store"
+          if (-not (Test-Path $appDir)) { $appDir = "composeApp/build/compose/binaries/main/app-image/Komi-Store" }
+          if (-not (Test-Path $appDir)) { Write-Error "app-image directory not found"; exit 1 }
+          New-Item -ItemType Directory -Force -Path windows-portable | Out-Null
+          $zip = "windows-portable/Komi-Store-$version-windows-portable.zip"
+          Compress-Archive -Path $appDir -DestinationPath $zip -Force
+          Get-Item $zip | Format-List
+
+      - name: Upload Windows portable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-portable
+          path: windows-portable/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

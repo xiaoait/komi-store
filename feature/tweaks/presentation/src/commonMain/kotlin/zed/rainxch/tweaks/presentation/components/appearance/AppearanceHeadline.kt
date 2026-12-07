@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -18,6 +19,7 @@ import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
 import zed.rainxch.core.presentation.personality.classic.classicAccentSwatch
+import zed.rainxch.core.presentation.personality.classic.parseHexColor
 import zed.rainxch.core.presentation.personality.classic.systemWallpaperColorScheme
 import zed.rainxch.core.presentation.personality.manga.mangaAccentSwatch
 import zed.rainxch.core.presentation.personality.toAccentId
@@ -30,6 +32,7 @@ import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.tweaks_accent_cobalt
 import zed.rainxch.githubstore.core.presentation.res.tweaks_accent_crimson
+import zed.rainxch.githubstore.core.presentation.res.tweaks_accent_custom
 import zed.rainxch.githubstore.core.presentation.res.tweaks_accent_frost
 import zed.rainxch.githubstore.core.presentation.res.tweaks_accent_mono
 import zed.rainxch.githubstore.core.presentation.res.tweaks_accent_sun
@@ -51,6 +54,8 @@ fun AppearanceHeadline(
     onPersonalitySelected: (AppPersonality) -> Unit,
     onAccentSelected: (AccentId) -> Unit,
     modifier: Modifier = Modifier,
+    customAccentHex: String = "",
+    onCustomAccentClick: () -> Unit = {},
 ) {
     SettingsGroup(modifier = modifier) {
         Column(modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 16.dp, bottom = 17.dp)) {
@@ -74,7 +79,13 @@ fun AppearanceHeadline(
             }
 
             HeadlineLabel(latin = "Accent", slot = TweaksDecorSlot.Accent, modifier = Modifier.padding(top = 18.dp))
-            AccentRow(accent = accent, onAccentSelected = onAccentSelected, modifier = Modifier.padding(top = 10.dp))
+            AccentRow(
+                accent = accent,
+                onAccentSelected = onAccentSelected,
+                customAccentHex = customAccentHex,
+                onCustomAccentClick = onCustomAccentClick,
+                modifier = Modifier.padding(top = 10.dp),
+            )
         }
     }
 }
@@ -111,13 +122,16 @@ private fun HeadlineLabel(
 private fun AccentRow(
     accent: AccentId,
     onAccentSelected: (AccentId) -> Unit,
+    customAccentHex: String,
+    onCustomAccentClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isManga = LocalPersonality.current is MangaPersonality
     val colors = LocalPersonality.current.colors
     val wallpaper = if (isManga) null else systemWallpaperColorScheme(colors.isDark)
+    val customSeed = remember(customAccentHex) { parseHexColor(customAccentHex) }
     val swatches =
-        remember(isManga, colors.isDark, wallpaper) {
+        remember(isManga, colors.isDark, wallpaper, customSeed) {
             val wallpaperSwatch = wallpaper?.let { AccentId.WALLPAPER to (it.primary to it.onPrimary) }
             listOfNotNull(wallpaperSwatch) +
                 AccentOrder.map { entry ->
@@ -125,6 +139,7 @@ private fun AccentRow(
                 }
         }
     // Manga has no wallpaper accent and draws it as Crimson, so Crimson shows as picked.
+    // Manga also has no custom accent: its fixed ink colors do not take a seed.
     val picked = if (isManga) accent.toMangaAccent().toAccentId() else accent
 
     Row(
@@ -142,6 +157,18 @@ private fun AccentRow(
                 icon = if (entry == AccentId.WALLPAPER) Icons.Outlined.Wallpaper else null,
             )
         }
+        if (!isManga) {
+            val customSwatch = classicAccentSwatch(AccentId.CUSTOM, colors.isDark, customSeed)
+            AccentSwatch(
+                fill = customSwatch.first,
+                onFill = customSwatch.second,
+                mono = false,
+                selected = picked == AccentId.CUSTOM,
+                label = stringResource(Res.string.tweaks_accent_custom),
+                onClick = onCustomAccentClick,
+                icon = if (picked == AccentId.CUSTOM) null else Icons.Filled.Add,
+            )
+        }
     }
 }
 
@@ -154,4 +181,5 @@ private val AccentId.label: StringResource
             AccentId.SUN -> Res.string.tweaks_accent_sun
             AccentId.FROST -> Res.string.tweaks_accent_frost
             AccentId.WALLPAPER -> Res.string.tweaks_accent_wallpaper
+            AccentId.CUSTOM -> Res.string.tweaks_accent_custom
         }

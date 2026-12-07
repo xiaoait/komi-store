@@ -38,6 +38,7 @@ data class AppsState(
     val showLinkSheet: Boolean = false,
     val linkStep: LinkStep = LinkStep.PickApp,
     val deviceApps: ImmutableList<DeviceAppUi> = persistentListOf(),
+    val isLoadingDeviceApps: Boolean = false,
     val deviceAppSearchQuery: String = "",
     val selectedDeviceApp: DeviceAppUi? = null,
     val repoUrl: String = "",

@@ -765,6 +765,8 @@
 
     <!-- E1 — Details unlink dialog -->
     <string name="details_unlink_external_app_menu">এই রিপো থেকে আনলিঙ্ক করুন</string>
+    <string name="details_link_to_library">অ্যাপ লাইব্রেরিতে লিঙ্ক করুন</string>
+    <string name="details_link_to_library_not_installed">কোনো মিলে যাওয়া অ্যাপ ইনস্টল করা নেই। প্রথমে অ্যাপটি ইনস্টল করুন।</string>
     <string name="details_unlink_external_app_dialog_title">এই অ্যাপ আনলিঙ্ক করবেন?</string>
     <string name="details_unlink_external_app_dialog_body">এই রিপো থেকে ইনস্টল হিসেবে %1$s ট্র্যাক করা বন্ধ করব। অ্যাপটি আপনার ডিভাইসে থাকবে — শুধু লিঙ্ক সরানো হবে।</string>
     <string name="details_unlink_external_app_dialog_confirm">আনলিঙ্ক করুন</string>
@@ -1320,6 +1322,7 @@
     <string name="appearance_section_mode">মোড</string>
     <string name="appearance_section_display">ডিসপ্লে</string>
     <string name="tweaks_accent_crimson">গাঢ় লাল</string>
+    <string name="tweaks_accent_custom">কাস্টম</string>
     <string name="tweaks_accent_cobalt">কোবাল্ট</string>
     <string name="tweaks_accent_sun">সূর্য</string>
     <string name="tweaks_accent_frost">হিম</string>
@@ -1375,6 +1378,9 @@
     <string name="tweaks_licenses_load_failed">লাইসেন্স লোড করা যায়নি।</string>
     <string name="tweaks_app_info_website">ওয়েবসাইট</string>
     <string name="tweaks_clear_downloads_failed">ডাউনলোড মুছতে ব্যর্থ</string>
+    <string name="tweaks_custom_accent_hex">হেক্স রঙ</string>
+    <string name="tweaks_custom_accent_invalid_hex">6 অঙ্কের হেক্স রঙ লিখুন, যেমন #3B5BDB</string>
+    <string name="tweaks_custom_accent_title">কাস্টম অ্যাকসেন্ট</string>
     <string name="tweaks_custom_forge_invalid_hostname">একটি বৈধ হোস্টনেম দিন (যেমন forgejo.example.com)।</string>
     <string name="tweaks_custom_forge_save_failed">হোস্ট সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।</string>
     <string name="tweaks_custom_forge_remove_failed">হোস্ট সরানো যায়নি। আবার চেষ্টা করুন।</string>

@@ -12,6 +12,7 @@ kotlin {
                 implementation(projects.core.domain)
                 implementation(projects.core.presentation)
                 implementation(projects.feature.home.domain)
+                implementation(projects.feature.details.domain)
 
                 implementation(libs.jetbrains.compose.components.resources)
                 implementation(libs.androidx.compose.ui.tooling.preview)

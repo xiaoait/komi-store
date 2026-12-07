@@ -69,6 +69,7 @@ val viewModelsModule =
                 attestationVerifier = get(),
                 downloadOrchestrator = get(),
                 externalImportRepository = get(),
+                appsRepository = get(),
                 apkInspector = get(),
                 userSessionRepository = get(),
                 systemInstallSerializer = get(),
@@ -142,6 +143,7 @@ val viewModelsModule =
         viewModel { params ->
             SearchViewModel(
                 searchRepository = get(),
+                translationRepository = get(),
                 installedAppsRepository = get(),
                 syncInstalledAppsUseCase = get(),
                 favouritesRepository = get(),

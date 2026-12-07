@@ -7,6 +7,13 @@ android {
         includeInApk = false
         includeInBundle = false
     }
+
+    defaultConfig {
+        ndk {
+            // Cronet is bundled per ABI; arm64 only keeps the APK near its old size.
+            abiFilters += "arm64-v8a"
+        }
+    }
 }
 
 dependencies {

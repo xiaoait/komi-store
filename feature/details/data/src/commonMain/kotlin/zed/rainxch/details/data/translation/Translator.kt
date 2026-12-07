@@ -10,6 +10,9 @@ internal interface Translator {
     ): TranslationResult
 
     val maxChunkSize: Int
+
+    val maxConcurrency: Int
+        get() = 4
 }
 
 internal class TranslationProviderNotConfiguredException(

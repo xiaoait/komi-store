@@ -549,6 +549,7 @@
     <string name="translate_to">Translate to…</string>
     <string name="search_language">Search language</string>
     <string name="translation_failed">Translation failed. Please try again.</string>
+    <string name="translation_failed_with_reason">Translation failed: %1$s</string>
     <string name="select_language">Select language</string>
 
     <!-- Search - GitHub Link -->
@@ -858,7 +859,8 @@
 
     <string name="translation_intro">Choose the service used to translate README content.</string>
     <string name="translation_provider_title">Translation Service</string>
-    <string name="translation_provider_description">Google works globally without configuration. Youdao works from mainland China but requires API credentials from Youdao's developer portal.</string>
+    <string name="translation_provider_description">Bing works globally without configuration. Google works globally without configuration but is rate-limited and unreachable from mainland China. Youdao works from mainland China but requires API credentials from Youdao's developer portal.</string>
+    <string name="translation_provider_bing">Bing</string>
     <string name="translation_provider_google">Google</string>
     <string name="translation_provider_youdao">Youdao</string>
     <string name="translation_provider_saved">Translation service updated</string>
@@ -869,7 +871,7 @@
     <string name="translation_youdao_saved">Youdao credentials saved</string>
     <string name="translation_provider_libre">LibreTranslate</string>
     <string name="translation_provider_deepl">DeepL</string>
-    <string name="translation_libre_help">Works out of the box via the public Disroot mirror — leave fields empty to use it. For more privacy, paste your own self-hosted URL. API key only needed if the instance requires one.</string>
+    <string name="translation_libre_help">The bundled Disroot mirror has been shut down, so paste your own self-hosted instance URL. API key only needed if the instance requires one.</string>
     <string name="translation_libre_base_url">Instance URL</string>
     <string name="translation_libre_api_key">API key (optional)</string>
     <string name="translation_libre_save">Save settings</string>
@@ -879,6 +881,11 @@
     <string name="translation_deepl_save">Save key</string>
     <string name="translation_deepl_saved">DeepL key saved</string>
     <string name="translation_deepl_get_free_key">Get a free DeepL key →</string>
+    <string name="translation_google_help">The free Google endpoint is blocked on many shared networks (it returns HTTP 429, unusual traffic). With a Cloud Translation API key, Google uses the official endpoint instead. The free tier covers 500,000 characters per month.</string>
+    <string name="translation_google_api_key">API key</string>
+    <string name="translation_google_save">Save key</string>
+    <string name="translation_google_saved">Google API key saved</string>
+    <string name="translation_google_get_free_key">Get a free Google key →</string>
     <string name="translation_provider_microsoft">Microsoft</string>
     <string name="translation_microsoft_help">Azure Translator is privacy-respecting (No-Trace by default — your text is never stored or used for training). Free tier covers 2M characters/month. Region is only needed for non-global resources.</string>
     <string name="translation_microsoft_key">Subscription key</string>
@@ -975,6 +982,8 @@
 
     <!-- E1: Details unlink dialog -->
     <string name="details_unlink_external_app_menu">Unlink from this repo</string>
+    <string name="details_link_to_library">Link to app library</string>
+    <string name="details_link_to_library_not_installed">No matching app installed. Install it first.</string>
     <string name="details_unlink_external_app_dialog_title">Unlink this app?</string>
     <string name="details_unlink_external_app_dialog_body">We'll stop tracking %1$s as installed from this repo. The app stays on your device — only the link is removed.</string>
     <string name="details_unlink_external_app_dialog_confirm">Unlink</string>
@@ -1133,6 +1142,7 @@
     <string name="translation_card_cancel">Cancel</string>
     <string name="translation_card_retry">Retry</string>
     <string name="translation_card_detected_source">Detected source: %1$s</string>
+    <string name="translation_card_translated_by">Translated by %1$s</string>
     <string name="translation_card_change_language">Change language</string>
     <string name="search_filters_button">Filters</string>
     <string name="search_filters_title">Filter results</string>
@@ -1161,6 +1171,7 @@
     <string name="paper_nord">Nord</string>
     <string name="appearance_section_display">Display</string>
     <string name="tweaks_accent_crimson">Crimson</string>
+    <string name="tweaks_accent_custom">Custom</string>
     <string name="tweaks_accent_cobalt">Cobalt</string>
     <string name="tweaks_accent_sun">Sun</string>
     <string name="tweaks_accent_frost">Frost</string>
@@ -1289,6 +1300,8 @@
     <!-- Auto-translate -->
     <string name="translation_auto_title">Auto-translate repositories</string>
     <string name="translation_auto_subtitle">Translate README and release notes automatically when opening a repository. Uses your app language as the target.</string>
+    <string name="translation_use_selected_only_title">Use only the selected service</string>
+    <string name="translation_use_selected_only_subtitle">When on, translations use only the service you picked. If it fails, the translation fails instead of switching to another service.</string>
     <string name="translation_auto_target_label">Translate into</string>
     <string name="translation_auto_target_followup">Following app language (%1$s)</string>
 
@@ -1453,6 +1466,9 @@
     <string name="tweaks_licenses_load_failed">Couldn't load licenses.</string>
     <string name="tweaks_app_info_website">Website</string>
     <string name="tweaks_clear_downloads_failed">Failed to clear downloads</string>
+    <string name="tweaks_custom_accent_hex">Hex color</string>
+    <string name="tweaks_custom_accent_invalid_hex">Enter a 6-digit hex color, like #3B5BDB</string>
+    <string name="tweaks_custom_accent_title">Custom accent</string>
     <string name="tweaks_custom_forge_invalid_hostname">Enter a valid hostname (e.g. forgejo.example.com).</string>
     <string name="tweaks_custom_forge_save_failed">Couldn't save the host. Try again.</string>
     <string name="tweaks_custom_forge_remove_failed">Couldn't remove the host. Try again.</string>

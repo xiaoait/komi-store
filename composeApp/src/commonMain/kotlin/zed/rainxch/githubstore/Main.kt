@@ -24,6 +24,7 @@ import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.presentation.ProfileAvatarSpec
 import zed.rainxch.core.presentation.personality.classic.systemWallpaperColorScheme
+import zed.rainxch.core.presentation.personality.classic.parseHexColor
 import zed.rainxch.core.presentation.personality.classicPersonality
 import zed.rainxch.core.presentation.personality.mangaPersonality
 import zed.rainxch.core.presentation.personality.toMangaAccent
@@ -122,12 +123,14 @@ fun App(
 
             AppPersonality.CLASSIC -> {
                 val wallpaper = if (mainState.accent == AccentId.WALLPAPER) systemWallpaperColorScheme(resolvedDarkTheme) else null
-                remember(resolvedDarkTheme, mainState.isAmoledTheme, mainState.accent, wallpaper) {
+                val customSeed = parseHexColor(mainState.customAccentHex)
+                remember(resolvedDarkTheme, mainState.isAmoledTheme, mainState.accent, wallpaper, customSeed) {
                     classicPersonality(
                         dark = resolvedDarkTheme,
                         amoled = mainState.isAmoledTheme,
                         accent = mainState.accent,
                         wallpaper = wallpaper,
+                        customSeed = customSeed,
                     )
                 }
             }

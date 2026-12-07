@@ -7,9 +7,13 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -17,6 +21,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.jetbrains.compose.resources.getString
 import zed.rainxch.core.domain.helpers.ClipboardHelper
 import zed.rainxch.core.domain.helpers.ShareManager
@@ -39,6 +45,7 @@ import zed.rainxch.core.domain.repository.UserSessionRepository
 import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
 import zed.rainxch.core.presentation.model.DiscoveryRepositoryUi
 import zed.rainxch.core.presentation.utils.toUi
+import zed.rainxch.details.domain.repository.TranslationRepository
 import zed.rainxch.domain.repository.SearchHistoryRepository
 import zed.rainxch.domain.repository.SearchRepository
 import zed.rainxch.githubstore.core.presentation.res.Res
@@ -58,6 +65,7 @@ import zed.rainxch.search.presentation.utils.parseGithubUrls
 
 class SearchViewModel(
     private val searchRepository: SearchRepository,
+    private val translationRepository: TranslationRepository,
     private val installedAppsRepository: InstalledAppsRepository,
     private val syncInstalledAppsUseCase: SyncInstalledAppsUseCase,
     private val favouritesRepository: FavouritesRepository,
@@ -76,6 +84,9 @@ class SearchViewModel(
 ) : ViewModel() {
     private var hasLoadedInitialData = false
     private var currentSearchJob: Job? = null
+    private var descriptionTranslationJob: Job? = null
+    private val translatedDescriptions = mutableMapOf<Long, String>()
+    private val originalDescriptions = mutableMapOf<Long, String>()
     private var currentPage = 1
     private var explorePage = 1
     private var lastExploreQuery = ""
@@ -87,6 +98,7 @@ class SearchViewModel(
 
     companion object {
         private const val MIN_QUERY_LENGTH = 2
+        private const val MAX_CONCURRENT_TRANSLATIONS = 4
     }
 
     private val _state = MutableStateFlow(SearchState())
@@ -111,6 +123,7 @@ class SearchViewModel(
                     observeCustomForgeHosts()
                     observeClipboardSetting()
                     observeSearchHistory()
+                    observeAutoTranslateSetting()
                     checkClipboardForLinks()
                     if (isDesktop()) observeBrowseFilter()
 
@@ -378,6 +391,136 @@ class SearchViewModel(
         }
     }
 
+    private fun translateVisibleDescriptions() {
+        descriptionTranslationJob?.cancel()
+        descriptionTranslationJob =
+            viewModelScope.launch {
+                val target = autoTranslateTarget() ?: return@launch
+                val pending =
+                    _state.value.repositories.filter { repo ->
+                        !repo.repository.description.isNullOrBlank() &&
+                            repo.repository.id !in translatedDescriptions
+                    }
+                if (pending.isEmpty()) return@launch
+                pending.forEach { repo ->
+                    originalDescriptions.putIfAbsent(
+                        repo.repository.id,
+                        repo.repository.description.orEmpty(),
+                    )
+                }
+                val semaphore = Semaphore(MAX_CONCURRENT_TRANSLATIONS)
+                val translated =
+                    coroutineScope {
+                        pending
+                            .map { repo ->
+                                async {
+                                    semaphore.withPermit {
+                                        repo.repository.id to
+                                            translateDescription(
+                                                repo.repository.description.orEmpty(),
+                                                target,
+                                            )
+                                    }
+                                }
+                            }.awaitAll()
+                    }
+                var changed = false
+                translated.forEach { (id, text) ->
+                    if (text != null) {
+                        translatedDescriptions[id] = text
+                        changed = true
+                    }
+                }
+                if (changed) {
+                    _state.update { current ->
+                        current.copy(
+                            repositories =
+                                current.repositories
+                                    .map { repo ->
+                                        val translatedText = translatedDescriptions[repo.repository.id]
+                                        if (translatedText != null) {
+                                            repo.copy(
+                                                repository =
+                                                    repo.repository.copy(
+                                                        description = translatedText,
+                                                    ),
+                                            )
+                                        } else {
+                                            repo
+                                        }
+                                    }.toImmutableList(),
+                        )
+                    }
+                }
+            }
+    }
+
+    private suspend fun translateDescription(
+        text: String,
+        targetLanguage: String,
+    ): String? =
+        try {
+            translationRepository.translate(text = text, targetLanguage = targetLanguage).translatedText
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("Description translation failed for one card: ${e.message}")
+            null
+        }
+
+    private suspend fun autoTranslateTarget(): String? =
+        try {
+            if (!tweaksRepository.getAutoTranslateEnabled().first()) {
+                null
+            } else {
+                val explicitTarget = tweaksRepository.getAutoTranslateTargetLang().first()
+                val appLanguage = tweaksRepository.getAppLanguage().first()
+                val deviceLanguage = translationRepository.getDeviceLanguageCode()
+                sequenceOf(explicitTarget, appLanguage, deviceLanguage)
+                    .mapNotNull { it?.trim() }
+                    .firstOrNull { it.isNotEmpty() }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.debug("Description auto-translate skipped: could not read the settings (${t.message})")
+            null
+        }
+
+    private fun observeAutoTranslateSetting() {
+        viewModelScope.launch {
+            tweaksRepository.getAutoTranslateEnabled().distinctUntilChanged().collect { enabled ->
+                if (enabled) {
+                    translateVisibleDescriptions()
+                } else {
+                    descriptionTranslationJob?.cancel()
+                    if (translatedDescriptions.isNotEmpty()) {
+                        translatedDescriptions.clear()
+                        _state.update { current ->
+                            current.copy(
+                                repositories =
+                                    current.repositories
+                                        .map { repo ->
+                                            val original = originalDescriptions[repo.repository.id]
+                                            if (original != null) {
+                                                repo.copy(
+                                                    repository =
+                                                        repo.repository.copy(
+                                                            description = original,
+                                                        ),
+                                                )
+                                            } else {
+                                                repo
+                                            }
+                                        }.toImmutableList(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun performSearch(isInitial: Boolean = false) {
         val query = _state.value.query.trim()
         if (query.isBlank() || query.length < MIN_QUERY_LENGTH) {
@@ -514,6 +657,8 @@ class SearchViewModel(
                                     passthroughAttempted = paginatedRepos.passthroughAttempted,
                                 )
                             }
+
+                            translateVisibleDescriptions()
                         }
 
                     _state.update {

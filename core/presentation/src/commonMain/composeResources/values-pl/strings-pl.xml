@@ -764,6 +764,8 @@
          E1 — Details unlink dialog
          ═══════════════════════════════════════════════════════════════ -->
     <string name="details_unlink_external_app_menu">Odłącz od tego repozytorium</string>
+    <string name="details_link_to_library">Powiąż z biblioteką aplikacji</string>
+    <string name="details_link_to_library_not_installed">Nie znaleziono pasującej zainstalowanej aplikacji. Zainstaluj ją najpierw.</string>
     <string name="details_unlink_external_app_dialog_title">Odłączyć tę aplikację?</string>
     <string name="details_unlink_external_app_dialog_body">Przestaniemy śledzić %1$s jako zainstalowaną z tego repozytorium. Aplikacja pozostaje na urządzeniu — usuwane jest tylko połączenie.</string>
     <string name="details_unlink_external_app_dialog_confirm">Odłącz</string>
@@ -1332,6 +1334,7 @@
     <string name="appearance_section_mode">Tryb</string>
     <string name="appearance_section_display">Wyświetlanie</string>
     <string name="tweaks_accent_crimson">Karmazyn</string>
+    <string name="tweaks_accent_custom">Niestandardowy</string>
     <string name="tweaks_accent_cobalt">Kobalt</string>
     <string name="tweaks_accent_sun">Słońce</string>
     <string name="tweaks_accent_frost">Szron</string>
@@ -1387,6 +1390,9 @@
     <string name="tweaks_licenses_load_failed">Nie udało się załadować licencji.</string>
     <string name="tweaks_app_info_website">Strona internetowa</string>
     <string name="tweaks_clear_downloads_failed">Nie udało się wyczyścić pobrań</string>
+    <string name="tweaks_custom_accent_hex">Kolor HEX</string>
+    <string name="tweaks_custom_accent_invalid_hex">Wpisz 6-cyfrowy kolor HEX, np. #3B5BDB</string>
+    <string name="tweaks_custom_accent_title">Kolor niestandardowy</string>
     <string name="tweaks_custom_forge_invalid_hostname">Wpisz prawidłową nazwę hosta (np. forgejo.example.com).</string>
     <string name="tweaks_custom_forge_save_failed">Nie można zapisać hosta. Spróbuj ponownie.</string>
     <string name="tweaks_custom_forge_remove_failed">Nie można usunąć hosta. Spróbuj ponownie.</string>

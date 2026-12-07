@@ -739,6 +739,8 @@
          E1 — Details unlink dialog
          ═══════════════════════════════════════════════════════════════ -->
     <string name="details_unlink_external_app_menu">Desvincular de este repositorio</string>
+    <string name="details_link_to_library">Vincular a la biblioteca de apps</string>
+    <string name="details_link_to_library_not_installed">No hay ninguna app coincidente instalada. Instálala primero.</string>
     <string name="details_unlink_external_app_dialog_title">¿Desvincular esta aplicación?</string>
     <string name="details_unlink_external_app_dialog_body">Dejaremos de rastrear %1$s como instalada desde este repositorio. La aplicación permanece en tu dispositivo — solo se elimina el vínculo.</string>
     <string name="details_unlink_external_app_dialog_confirm">Desvincular</string>
@@ -1299,6 +1301,7 @@
     <string name="appearance_section_mode">Modo</string>
     <string name="appearance_section_display">Pantalla</string>
     <string name="tweaks_accent_crimson">Carmesí</string>
+    <string name="tweaks_accent_custom">Personalizado</string>
     <string name="tweaks_accent_cobalt">Cobalto</string>
     <string name="tweaks_accent_sun">Sol</string>
     <string name="tweaks_accent_frost">Escarcha</string>
@@ -1354,6 +1357,9 @@
     <string name="tweaks_licenses_load_failed">No se pudieron cargar las licencias.</string>
     <string name="tweaks_app_info_website">Sitio web</string>
     <string name="tweaks_clear_downloads_failed">No se pudieron borrar las descargas</string>
+    <string name="tweaks_custom_accent_hex">Color hex</string>
+    <string name="tweaks_custom_accent_invalid_hex">Escribe un color hex de 6 dígitos, como #3B5BDB</string>
+    <string name="tweaks_custom_accent_title">Color personalizado</string>
     <string name="tweaks_custom_forge_invalid_hostname">Introduce un hostname válido (p. ej. forgejo.example.com).</string>
     <string name="tweaks_custom_forge_save_failed">No se pudo guardar el host. Inténtalo de nuevo.</string>
     <string name="tweaks_custom_forge_remove_failed">No se pudo eliminar el host. Inténtalo de nuevo.</string>

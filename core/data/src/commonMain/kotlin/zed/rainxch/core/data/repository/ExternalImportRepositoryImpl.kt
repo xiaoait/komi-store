@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import co.touchlab.kermit.Logger
 import eu.anifantakis.lib.ksafe.KSafe
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withPermit
 import zed.rainxch.core.data.dto.ExternalMatchRequest
+import zed.rainxch.core.data.dto.GithubRepoSearchResponse
 import zed.rainxch.core.data.local.db.dao.ExternalLinkDao
 import zed.rainxch.core.data.local.db.dao.InstalledAppDao
 import zed.rainxch.core.data.local.db.dao.SigningFingerprintDao
@@ -25,6 +29,8 @@ import zed.rainxch.core.data.mappers.toRequestItem
 import zed.rainxch.core.data.network.BackendApiClient
 import zed.rainxch.core.data.network.ExternalMatchApi
 import zed.rainxch.core.data.network.ForgejoClientRegistry
+import zed.rainxch.core.data.network.GitHubClientProvider
+import zed.rainxch.core.data.network.executeRequest
 import zed.rainxch.core.data.secure.safeGet
 import zed.rainxch.core.data.secure.safePut
 import zed.rainxch.core.domain.repository.ExternalImportRepository
@@ -36,6 +42,7 @@ import zed.rainxch.core.domain.system.ExternalDecisionSnapshot
 import zed.rainxch.core.domain.system.ExternalLinkState
 import zed.rainxch.core.domain.system.InstallerKind
 import zed.rainxch.core.domain.system.RepoMatchResult
+import zed.rainxch.core.domain.system.RepoMatchScoring
 import zed.rainxch.core.domain.system.RepoMatchSource
 import zed.rainxch.core.domain.system.RepoMatchSuggestion
 import zed.rainxch.core.domain.system.ScanResult
@@ -52,9 +59,12 @@ class ExternalImportRepositoryImpl(
     private val externalMatchApi: ExternalMatchApi,
     private val backendClient: BackendApiClient,
     private val forgejoClientRegistry: ForgejoClientRegistry,
+    private val githubClientProvider: GitHubClientProvider,
     private val tweaksRepository: TweaksRepository,
     private val starredRepository: StarredRepository,
 ) : ExternalImportRepository {
+    private val githubClient: HttpClient get() = githubClientProvider.client
+
     private val candidateSnapshot = MutableStateFlow<Map<String, ExternalAppCandidate>>(emptyMap())
 
     override fun pendingCandidatesFlow(): Flow<List<ExternalAppCandidate>> =
@@ -300,6 +310,40 @@ class ExternalImportRepositoryImpl(
                 forgejoHits[candidate.packageName]?.maxOfOrNull { it.confidence },
             ).maxOrNull() ?: 0.0
 
+        val githubHits = mutableMapOf<String, MutableList<RepoMatchSuggestion>>()
+        val githubEligible =
+            candidates
+                .asSequence()
+                .filter { bestConfidence(it) < FORGEJO_SEARCH_SKIP_THRESHOLD }
+                .mapNotNull { candidate ->
+                    val query = candidate.appLabel.trim().takeIf { it.isNotEmpty() }
+                    if (query == null) null else candidate to query
+                }.take(GITHUB_SEARCH_CANDIDATE_BUDGET)
+                .toList()
+        if (githubEligible.isNotEmpty()) {
+            val sem = kotlinx.coroutines.sync.Semaphore(GITHUB_SEARCH_CONCURRENCY)
+            kotlinx.coroutines.coroutineScope {
+                val deferred =
+                    githubEligible.map { (candidate, query) ->
+                        async {
+                            sem.withPermit {
+                                val hits =
+                                    kotlinx.coroutines
+                                        .withTimeoutOrNull(GITHUB_SEARCH_PER_CALL_TIMEOUT_MS) {
+                                            searchGithubForSuggestions(query)
+                                        }.orEmpty()
+                                candidate.packageName to hits
+                            }
+                        }
+                    }
+                deferred.awaitAll().forEach { (packageName, hits) ->
+                    if (hits.isNotEmpty()) {
+                        githubHits.getOrPut(packageName) { mutableListOf() }.addAll(hits)
+                    }
+                }
+            }
+        }
+
         val starredEligible =
             candidates
                 .filter { bestConfidence(it) < FORGEJO_SEARCH_SKIP_THRESHOLD }
@@ -329,7 +373,12 @@ class ExternalImportRepositoryImpl(
                 }
                 fingerprintHits[candidate.packageName]?.let { suggestions += it }
                 backendResults[candidate.packageName]?.let { suggestions += it }
-                forgejoHits[candidate.packageName]?.let { suggestions += it }
+                forgejoHits[candidate.packageName]?.let {
+                    suggestions += boostSearchSuggestions(candidate, it)
+                }
+                githubHits[candidate.packageName]?.let {
+                    suggestions += boostSearchSuggestions(candidate, it)
+                }
                 if (candidate.packageName in starredEligible) {
                     suggestions += starredMatches(candidate, starred)
                 }
@@ -657,6 +706,45 @@ class ExternalImportRepositoryImpl(
         return (canonical + user).distinct().take(FORGEJO_SEARCH_MAX_HOSTS)
     }
 
+    private fun boostSearchSuggestions(
+        candidate: ExternalAppCandidate,
+        suggestions: List<RepoMatchSuggestion>,
+    ): List<RepoMatchSuggestion> {
+        val ownerHint = RepoMatchScoring.packageOwnerHint(candidate.packageName)
+        val tokens = RepoMatchScoring.packageTokens(candidate.packageName)
+        val label = RepoMatchScoring.normalizeName(candidate.appLabel)
+        if (ownerHint == null && tokens.isEmpty() && label.isEmpty()) return suggestions
+        return suggestions.map { suggestion ->
+            var boost = 0.0
+            if (ownerHint != null && RepoMatchScoring.normalizeOwner(suggestion.owner) == RepoMatchScoring.normalizeOwner(ownerHint)) {
+                boost += SEARCH_BOOST_OWNER_MATCH
+            }
+            val repoTokens =
+                suggestion.repo
+                    .lowercase()
+                    .split('-', '_')
+                    .filter { it.isNotEmpty() }
+            val matchedTokens = tokens.count { it in repoTokens }
+            if (matchedTokens > 0) {
+                boost +=
+                    (matchedTokens * SEARCH_BOOST_TOKEN_MATCH)
+                        .coerceAtMost(SEARCH_BOOST_TOKEN_CAP)
+            }
+            if (label.isNotEmpty() && RepoMatchScoring.normalizeName(suggestion.repo) == label) {
+                boost += SEARCH_BOOST_EXACT_LABEL_MATCH
+            }
+            if (boost == 0.0) {
+                suggestion
+            } else {
+                suggestion.copy(
+                    confidence =
+                        (suggestion.confidence + boost)
+                            .coerceAtMost(SEARCH_BOOST_MAX_CONFIDENCE),
+                )
+            }
+        }
+    }
+
     private suspend fun searchForgejoHostForSuggestions(
         host: String,
         query: String,
@@ -694,6 +782,41 @@ class ExternalImportRepositoryImpl(
         }
     }
 
+    private suspend fun searchGithubForSuggestions(query: String): List<RepoMatchSuggestion> {
+        return try {
+            val safeQuery = query.trim().replace("\"", "")
+            if (safeQuery.isEmpty()) return emptyList()
+            val response =
+                githubClient
+                    .executeRequest<GithubRepoSearchResponse> {
+                        get("/search/repositories") {
+                            parameter("q", "\"$safeQuery\" in:name,description")
+                            parameter("per_page", GITHUB_SEARCH_LIMIT)
+                        }
+                    }.getOrNull() ?: return emptyList()
+            response.items
+                .take(GITHUB_SEARCH_LIMIT)
+                .mapIndexed { index, repo ->
+                    val confidence =
+                        GITHUB_SEARCH_BASE_CONFIDENCE -
+                            (index * GITHUB_SEARCH_RANK_DECAY)
+                    RepoMatchSuggestion(
+                        owner = repo.owner.login,
+                        repo = repo.name,
+                        confidence = confidence.coerceAtLeast(0.05),
+                        source = RepoMatchSource.GITHUB_SEARCH,
+                        stars = repo.stargazersCount,
+                        description = repo.description,
+                    )
+                }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.d { "GitHub search for '$query' failed: ${e.message}" }
+            emptyList()
+        }
+    }
+
     companion object {
         private const val K_INITIAL_SCAN_AT = "external_import_initial_scan_at"
         private const val K_SIGNING_SEED_SYNCED_AT = "signing_seed_synced_at"
@@ -713,6 +836,21 @@ class ExternalImportRepositoryImpl(
 
         private const val FORGEJO_SEARCH_BASE_CONFIDENCE = 0.55
         private const val FORGEJO_SEARCH_RANK_DECAY = 0.08
+
+        private const val GITHUB_SEARCH_CANDIDATE_BUDGET = 12
+        private const val GITHUB_SEARCH_LIMIT = 5
+        private const val GITHUB_SEARCH_CONCURRENCY = 8
+        private const val GITHUB_SEARCH_PER_CALL_TIMEOUT_MS = 4_000L
+        private const val GITHUB_SEARCH_BASE_CONFIDENCE = 0.55
+        private const val GITHUB_SEARCH_RANK_DECAY = 0.08
+
+        private const val SEARCH_BOOST_OWNER_MATCH = 0.20
+        private const val SEARCH_BOOST_TOKEN_MATCH = 0.10
+        private const val SEARCH_BOOST_TOKEN_CAP = 0.15
+        private const val SEARCH_BOOST_EXACT_LABEL_MATCH = 0.10
+
+        // Search hits stay suggestions only: below the 0.85 auto-link threshold.
+        private const val SEARCH_BOOST_MAX_CONFIDENCE = 0.80
 
         private const val RELEASE_VERIFY_BUDGET = 60
         private const val RELEASE_VERIFY_TIMEOUT_MS = 5_000L

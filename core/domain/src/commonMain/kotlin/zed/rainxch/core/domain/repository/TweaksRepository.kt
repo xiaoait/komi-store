@@ -41,6 +41,10 @@ interface TweaksRepository {
 
     suspend fun setAccentId(accentId: AccentId)
 
+    fun getCustomAccentHex(): Flow<String>
+
+    suspend fun setCustomAccentHex(hex: String)
+
     fun getAutoDetectClipboardLinks(): Flow<Boolean>
 
     suspend fun setAutoDetectClipboardLinks(enabled: Boolean)
@@ -97,6 +101,10 @@ interface TweaksRepository {
 
     suspend fun setTranslationProvider(provider: TranslationProvider)
 
+    fun getUseSelectedTranslationProviderOnly(): Flow<Boolean>
+
+    suspend fun setUseSelectedTranslationProviderOnly(enabled: Boolean)
+
     fun getYoudaoAppKey(): Flow<String>
 
     suspend fun setYoudaoAppKey(appKey: String)
@@ -116,6 +124,10 @@ interface TweaksRepository {
     fun getDeeplAuthKey(): Flow<String>
 
     suspend fun setDeeplAuthKey(authKey: String)
+
+    fun getGoogleApiKey(): Flow<String>
+
+    suspend fun setGoogleApiKey(apiKey: String)
 
     fun getMicrosoftTranslatorKey(): Flow<String>
 

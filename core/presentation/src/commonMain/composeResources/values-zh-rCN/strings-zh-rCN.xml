@@ -401,6 +401,7 @@
     <string name="translate_to">翻译为…</string>
     <string name="search_language">搜索语言</string>
     <string name="translation_failed">翻译失败，请重试。</string>
+    <string name="translation_failed_with_reason">翻译失败：%1$s</string>
 
     <string name="open_github_link">打开 GitHub 链接</string>
     <string name="clipboard_link_detected">在剪贴板中检测到 GitHub 链接</string>
@@ -734,6 +735,8 @@
          E1 — Details unlink dialog
          ═══════════════════════════════════════════════════════════════ -->
     <string name="details_unlink_external_app_menu">从此仓库取消关联</string>
+    <string name="details_link_to_library">关联到应用库</string>
+    <string name="details_link_to_library_not_installed">未找到已安装的匹配应用，请先安装。</string>
     <string name="details_unlink_external_app_dialog_title">取消关联此应用？</string>
     <string name="details_unlink_external_app_dialog_body">我们将停止追踪 %1$s 作为从此仓库安装的应用。该应用仍保留在您的设备上 — 仅删除关联。</string>
     <string name="details_unlink_external_app_dialog_confirm">取消关联</string>
@@ -1158,12 +1161,15 @@
         <item quantity="other">%1$d 个应用</item>
     </plurals>
     <string name="translation_auto_subtitle">打开仓库时自动翻译 README 和发布说明。以应用语言为目标语言。</string>
+    <string name="translation_use_selected_only_subtitle">开启后只用你选的服务，失败就直接报错，不会自动换其他服务。</string>
+    <string name="translation_use_selected_only_title">仅使用所选翻译服务</string>
     <string name="translation_auto_target_followup">跟随应用语言（%1$s）</string>
     <string name="translation_auto_target_label">翻译为</string>
     <string name="translation_auto_title">自动翻译仓库</string>
     <string name="translation_card_cancel">取消</string>
     <string name="translation_card_change_language">更改语言</string>
     <string name="translation_card_detected_source">检测到的源语言：%1$s</string>
+    <string name="translation_card_translated_by">由 %1$s 翻译</string>
     <string name="translation_card_retry">重试</string>
     <string name="translation_card_show_original">显示原文</string>
     <string name="translation_card_show_translation">显示译文</string>
@@ -1179,6 +1185,11 @@
     <string name="translation_deepl_help">在 deepl.com/pro-api 注册。免费版密钥以 :fx 结尾，会自动使用免费端点。专业版会保持你的文本私密；免费版可能使用提交的文本来改进模型。</string>
     <string name="translation_deepl_save">保存密钥</string>
     <string name="translation_deepl_saved">DeepL 密钥已保存</string>
+    <string name="translation_google_help">免费 Google 接口在很多共享网络上会被拦（报 HTTP 429，异常流量）。填上 Cloud 翻译 API 密钥后，Google 改走官方端点。免费额度每月 50 万字符。</string>
+    <string name="translation_google_api_key">API 密钥</string>
+    <string name="translation_google_save">保存密钥</string>
+    <string name="translation_google_saved">Google API 密钥已保存</string>
+    <string name="translation_google_get_free_key">获取免费 Google 密钥 →</string>
     <string name="translation_libre_api_key">API 密钥（可选）</string>
     <string name="translation_libre_base_url">实例 URL</string>
     <string name="translation_libre_help">通过公共 Disroot 镜像开箱即用 — 留空字段即可使用。为获得更高隐私性，可粘贴自建 URL。仅当实例要求时才需要 API 密钥。</string>
@@ -1290,6 +1301,7 @@
     <string name="appearance_section_mode">模式</string>
     <string name="appearance_section_display">显示</string>
     <string name="tweaks_accent_crimson">绯红</string>
+    <string name="tweaks_accent_custom">自定义</string>
     <string name="tweaks_accent_cobalt">钴蓝</string>
     <string name="tweaks_accent_sun">暖阳</string>
     <string name="tweaks_accent_frost">霜白</string>
@@ -1345,6 +1357,9 @@
     <string name="tweaks_licenses_load_failed">无法加载许可证。</string>
     <string name="tweaks_app_info_website">网站</string>
     <string name="tweaks_clear_downloads_failed">清除下载失败</string>
+    <string name="tweaks_custom_accent_hex">十六进制颜色</string>
+    <string name="tweaks_custom_accent_invalid_hex">输入 6 位十六进制颜色，例如 #3B5BDB</string>
+    <string name="tweaks_custom_accent_title">自定义主题色</string>
     <string name="tweaks_custom_forge_invalid_hostname">请输入有效的主机名（例如 forgejo.example.com）。</string>
     <string name="tweaks_custom_forge_save_failed">无法保存该主机。请重试。</string>
     <string name="tweaks_custom_forge_remove_failed">无法移除该主机。请重试。</string>

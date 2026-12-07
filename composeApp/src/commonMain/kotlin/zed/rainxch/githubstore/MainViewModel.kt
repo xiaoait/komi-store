@@ -17,6 +17,7 @@ import zed.rainxch.core.data.services.LocalizationManager
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppPersonality
+import zed.rainxch.core.domain.model.appearance.DEFAULT_CUSTOM_ACCENT_HEX
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.repository.RateLimitRepository
@@ -113,7 +114,9 @@ class MainViewModel(
                     tweaksRepository.getAmoledTheme(),
                     tweaksRepository.getIsDarkTheme(),
                 ) { personality, accent, paper, amoled, isDark ->
-                    Appearance(personality, accent, paper, amoled, isDark)
+                    Appearance(personality, accent, DEFAULT_CUSTOM_ACCENT_HEX, paper, amoled, isDark)
+                }.combine(tweaksRepository.getCustomAccentHex()) { appearance, customHex ->
+                    appearance.copy(customAccentHex = customHex)
                 }.combine(tweaksRepository.getAppLanguage()) { appearance, appLanguageTag ->
                     appearance.copy(appLanguageTag = appLanguageTag)
                 }.collect { snapshot ->
@@ -187,6 +190,7 @@ class MainViewModel(
 private data class Appearance(
     val personality: AppPersonality,
     val accent: AccentId,
+    val customAccentHex: String,
     val mangaPaper: MangaPaperId,
     val isAmoledTheme: Boolean,
     val isDarkTheme: Boolean?,
@@ -197,6 +201,7 @@ private fun MainState.withAppearance(snapshot: Appearance): MainState =
     copy(
         personality = snapshot.personality,
         accent = snapshot.accent,
+        customAccentHex = snapshot.customAccentHex,
         mangaPaper = snapshot.mangaPaper,
         isAmoledTheme = snapshot.isAmoledTheme,
         isDarkTheme = snapshot.isDarkTheme,

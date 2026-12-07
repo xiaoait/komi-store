@@ -764,6 +764,8 @@
          E1 — Details unlink dialog
          ═══════════════════════════════════════════════════════════════ -->
     <string name="details_unlink_external_app_menu">Отвязать от этого репозитория</string>
+    <string name="details_link_to_library">Связать с библиотекой приложений</string>
+    <string name="details_link_to_library_not_installed">Подходящее приложение не установлено. Сначала установите его.</string>
     <string name="details_unlink_external_app_dialog_title">Отвязать это приложение?</string>
     <string name="details_unlink_external_app_dialog_body">Мы перестанем отслеживать %1$s как установленное из этого репозитория. Приложение останется на устройстве — удаляется только связь.</string>
     <string name="details_unlink_external_app_dialog_confirm">Отвязать</string>
@@ -1332,6 +1334,7 @@
     <string name="appearance_section_mode">Режим</string>
     <string name="appearance_section_display">Отображение</string>
     <string name="tweaks_accent_crimson">Багровый</string>
+    <string name="tweaks_accent_custom">Свой</string>
     <string name="tweaks_accent_cobalt">Кобальт</string>
     <string name="tweaks_accent_sun">Солнце</string>
     <string name="tweaks_accent_frost">Иней</string>
@@ -1387,6 +1390,9 @@
     <string name="tweaks_licenses_load_failed">Не удалось загрузить лицензии.</string>
     <string name="tweaks_app_info_website">Веб-сайт</string>
     <string name="tweaks_clear_downloads_failed">Не удалось очистить загрузки</string>
+    <string name="tweaks_custom_accent_hex">HEX-цвет</string>
+    <string name="tweaks_custom_accent_invalid_hex">Введите 6-значный HEX-цвет, например #3B5BDB</string>
+    <string name="tweaks_custom_accent_title">Свой акцентный цвет</string>
     <string name="tweaks_custom_forge_invalid_hostname">Введи корректное имя хоста (например, forgejo.example.com).</string>
     <string name="tweaks_custom_forge_save_failed">Не удалось сохранить хост. Попробуй снова.</string>
     <string name="tweaks_custom_forge_remove_failed">Не удалось удалить хост. Попробуй снова.</string>

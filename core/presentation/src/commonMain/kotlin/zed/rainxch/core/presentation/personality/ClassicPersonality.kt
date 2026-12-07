@@ -2,6 +2,7 @@ package zed.rainxch.core.presentation.personality
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.presentation.personality.classic.ClassicMotion
 import zed.rainxch.core.presentation.personality.classic.ClassicShadow
@@ -31,9 +32,10 @@ fun classicPersonality(
     amoled: Boolean = false,
     accent: AccentId = AccentId.COBALT,
     wallpaper: ColorScheme? = null,
+    customSeed: Color? = null,
 ): ClassicPersonality =
     ClassicPersonality(
-        colorScheme = classicColorScheme(accent, dark, amoled, wallpaper),
+        colorScheme = classicColorScheme(accent, dark, amoled, wallpaper, customSeed),
         type = ClassicType,
         shape = ClassicShape,
         shadow = ClassicShadow,

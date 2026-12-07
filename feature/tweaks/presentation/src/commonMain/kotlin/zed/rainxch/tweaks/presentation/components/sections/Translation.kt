@@ -79,9 +79,22 @@ fun translationSectionContent(
                 TranslationProvider.LIBRE_TRANSLATE -> LibreTranslateCredentialsForm(state, onAction)
                 TranslationProvider.DEEPL -> DeeplCredentialsForm(state, onAction)
                 TranslationProvider.MICROSOFT -> MicrosoftCredentialsForm(state, onAction)
-                TranslationProvider.GOOGLE -> Unit
+                TranslationProvider.GOOGLE -> GoogleCredentialsForm(state, onAction)
+                TranslationProvider.BING -> Unit
             }
         }
+
+        SettingsRow(
+            title = stringResource(Res.string.translation_use_selected_only_title),
+            subtitle = stringResource(Res.string.translation_use_selected_only_subtitle),
+            last = false,
+            trailing = {
+                KomiSwitch(
+                    checked = state.useSelectedTranslationProviderOnly,
+                    onCheckedChange = { onAction(TweaksAction.OnUseSelectedTranslationProviderOnlyToggle(it)) },
+                )
+            },
+        )
 
         SettingsRow(
             title = stringResource(Res.string.translation_auto_title),
@@ -114,6 +127,7 @@ fun translationSectionContent(
 @Composable
 private fun providerLabel(provider: TranslationProvider): String =
     when (provider) {
+        TranslationProvider.BING -> stringResource(Res.string.translation_provider_bing)
         TranslationProvider.GOOGLE -> stringResource(Res.string.translation_provider_google)
         TranslationProvider.YOUDAO -> stringResource(Res.string.translation_provider_youdao)
         TranslationProvider.LIBRE_TRANSLATE -> stringResource(Res.string.translation_provider_libre)
@@ -244,6 +258,48 @@ private fun LibreTranslateCredentialsForm(
             label = stringResource(Res.string.translation_libre_save),
             variant = KomiButtonVariant.Tonal,
             size = KomiButtonSize.Sm,
+            modifier = Modifier.align(Alignment.End),
+        )
+    }
+}
+
+@Composable
+private fun GoogleCredentialsForm(
+    state: TweaksState,
+    onAction: (TweaksAction) -> Unit,
+) {
+    val canSave = state.googleApiKey.isNotBlank()
+    val uriHandler = LocalUriHandler.current
+    Column(
+        modifier = Modifier.padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        KomiText(
+            text = stringResource(Res.string.translation_google_help),
+            role = KomiTextRole.Body,
+            color = LocalPersonality.current.colors.onSurfaceVariant,
+        )
+        KomiButton(
+            onClick = { runCatching { uriHandler.openUri("https://console.cloud.google.com/apis/library/translate.googleapis.com") } },
+            label = stringResource(Res.string.translation_google_get_free_key),
+            variant = KomiButtonVariant.Text,
+            size = KomiButtonSize.Sm,
+            modifier = Modifier.align(Alignment.Start),
+        )
+        KomiTextField(
+            value = state.googleApiKey,
+            onValueChange = { onAction(TweaksAction.OnGoogleApiKeyChanged(it)) },
+            label = stringResource(Res.string.translation_google_api_key),
+            password = true,
+            keyboardType = KeyboardType.Password,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        KomiButton(
+            onClick = { onAction(TweaksAction.OnGoogleCredentialsSave) },
+            label = stringResource(Res.string.translation_google_save),
+            variant = KomiButtonVariant.Tonal,
+            size = KomiButtonSize.Sm,
+            enabled = canSave,
             modifier = Modifier.align(Alignment.End),
         )
     }

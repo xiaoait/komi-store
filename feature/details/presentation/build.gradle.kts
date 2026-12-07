@@ -11,6 +11,7 @@ kotlin {
 
                 implementation(projects.core.domain)
                 implementation(projects.core.presentation)
+                implementation(projects.feature.apps.domain)
                 implementation(projects.feature.details.domain)
 
                 implementation(libs.markdown.renderer)

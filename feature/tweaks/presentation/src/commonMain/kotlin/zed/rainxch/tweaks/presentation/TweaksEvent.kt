@@ -37,6 +37,8 @@ sealed interface TweaksEvent {
 
     data object OnDeeplCredentialsSaved : TweaksEvent
 
+    data object OnGoogleCredentialsSaved : TweaksEvent
+
     data object OnMicrosoftTranslatorCredentialsSaved : TweaksEvent
 
     data object OnAppLanguageChangeRequiresRestart : TweaksEvent

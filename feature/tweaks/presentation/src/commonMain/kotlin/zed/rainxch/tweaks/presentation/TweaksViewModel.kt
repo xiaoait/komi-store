@@ -25,6 +25,7 @@ import zed.rainxch.core.domain.diagnostics.DiagnosticSessionController
 import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.isDesktop
 import zed.rainxch.core.domain.logging.KomiStoreLogger
+import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.installation.InstallerType
 import zed.rainxch.core.domain.model.settings.ProxyConfig
 import zed.rainxch.core.domain.model.settings.ProxyScope
@@ -40,6 +41,7 @@ import zed.rainxch.core.domain.system.AggressiveOemDetector
 import zed.rainxch.core.domain.system.AppVersionInfo
 import zed.rainxch.core.domain.system.InstallerStatusProvider
 import zed.rainxch.core.domain.system.UpdateScheduleManager
+import zed.rainxch.core.presentation.personality.classic.normalizeHexColor
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_save_proxy_settings
 import zed.rainxch.githubstore.core.presentation.res.invalid_proxy_port
@@ -210,6 +212,12 @@ class TweaksViewModel(
         viewModelScope.launch {
             tweaksRepository.getAccentId().collect { accentId ->
                 _state.update { it.copy(selectedAccent = accentId) }
+            }
+        }
+
+        viewModelScope.launch {
+            tweaksRepository.getCustomAccentHex().collect { hex ->
+                _state.update { it.copy(customAccentHex = hex) }
             }
         }
 
@@ -529,6 +537,11 @@ class TweaksViewModel(
             }
         }
         viewModelScope.launch {
+            tweaksRepository.getGoogleApiKey().collect { apiKey ->
+                _state.update { it.copy(googleApiKey = apiKey) }
+            }
+        }
+        viewModelScope.launch {
             tweaksRepository.getMicrosoftTranslatorKey().collect { key ->
                 _state.update { it.copy(microsoftTranslatorKey = key) }
             }
@@ -583,6 +596,11 @@ class TweaksViewModel(
                 _state.update { it.copy(autoTranslateTargetLang = tag) }
             }
         }
+        viewModelScope.launch {
+            tweaksRepository.getUseSelectedTranslationProviderOnly().collect { enabled ->
+                _state.update { it.copy(useSelectedTranslationProviderOnly = enabled) }
+            }
+        }
     }
 
     private fun loadIncludePreReleases() {
@@ -619,6 +637,23 @@ class TweaksViewModel(
                 viewModelScope.launch {
                     tweaksRepository.setAccentId(action.accent)
                 }
+            }
+
+            is TweaksAction.OnCustomAccentDialogOpen -> {
+                _state.update { it.copy(isCustomAccentDialogVisible = true) }
+            }
+
+            is TweaksAction.OnCustomAccentDialogDismiss -> {
+                _state.update { it.copy(isCustomAccentDialogVisible = false) }
+            }
+
+            is TweaksAction.OnCustomAccentConfirmed -> {
+                val hex = normalizeHexColor(action.hex) ?: return
+                viewModelScope.launch {
+                    tweaksRepository.setCustomAccentHex(hex)
+                    tweaksRepository.setAccentId(AccentId.CUSTOM)
+                }
+                _state.update { it.copy(isCustomAccentDialogVisible = false) }
             }
 
             is TweaksAction.OnMangaPaperSelected -> {
@@ -1071,6 +1106,14 @@ class TweaksViewModel(
 
             is TweaksAction.OnTranslationProviderSelected -> {
                 when (action.provider) {
+                    TranslationProvider.BING -> {
+                        _state.update { it.copy(draftTranslationProvider = null) }
+                        viewModelScope.launch {
+                            tweaksRepository.setTranslationProvider(action.provider)
+                            _events.send(TweaksEvent.OnTranslationProviderSaved)
+                        }
+                    }
+
                     TranslationProvider.GOOGLE -> {
                         _state.update { it.copy(draftTranslationProvider = null) }
                         viewModelScope.launch {
@@ -1236,6 +1279,34 @@ class TweaksViewModel(
                 }
             }
 
+            is TweaksAction.OnGoogleApiKeyChanged -> {
+                _state.update { it.copy(googleApiKey = action.apiKey) }
+            }
+
+            TweaksAction.OnGoogleApiKeyVisibilityToggle -> {
+                _state.update {
+                    it.copy(isGoogleApiKeyVisible = !it.isGoogleApiKeyVisible)
+                }
+            }
+
+            TweaksAction.OnGoogleCredentialsSave -> {
+                val current = _state.value
+                viewModelScope.launch {
+                    tweaksRepository.setGoogleApiKey(current.googleApiKey)
+                    val shouldActivate =
+                        current.googleApiKey.isNotBlank() &&
+                            (
+                                current.translationProvider != TranslationProvider.GOOGLE ||
+                                    current.draftTranslationProvider == TranslationProvider.GOOGLE
+                            )
+                    if (shouldActivate) {
+                        tweaksRepository.setTranslationProvider(TranslationProvider.GOOGLE)
+                    }
+                    _state.update { it.copy(draftTranslationProvider = null) }
+                    _events.send(TweaksEvent.OnGoogleCredentialsSaved)
+                }
+            }
+
             is TweaksAction.OnMicrosoftTranslatorKeyChanged -> {
                 _state.update { it.copy(microsoftTranslatorKey = action.key) }
             }
@@ -1283,6 +1354,12 @@ class TweaksViewModel(
             is TweaksAction.OnAutoTranslateEnabledToggle -> {
                 viewModelScope.launch {
                     tweaksRepository.setAutoTranslateEnabled(action.enabled)
+                }
+            }
+
+            is TweaksAction.OnUseSelectedTranslationProviderOnlyToggle -> {
+                viewModelScope.launch {
+                    tweaksRepository.setUseSelectedTranslationProviderOnly(action.enabled)
                 }
             }
 
@@ -1518,7 +1595,7 @@ class TweaksViewModel(
                                     }
                                 val translation =
                                     async {
-                                        runProbe(config, "https://translate.disroot.org")
+                                        runProbe(config, "https://www.bing.com/translator")
                                     }
                                 Triple(search.await(), download.await(), translation.await())
                             }

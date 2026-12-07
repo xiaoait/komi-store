@@ -2032,6 +2032,7 @@ class AppsViewModel(
                     showLinkSheet = true,
                     linkStep = LinkStep.PickApp,
                     deviceApps = persistentListOf(),
+                    isLoadingDeviceApps = true,
                     deviceAppSearchQuery = "",
                     selectedDeviceApp = null,
                     repoUrl = "",
@@ -2052,11 +2053,12 @@ class AppsViewModel(
                         .map { it.toUi() }
                         .toImmutableList()
 
-                _state.update { it.copy(deviceApps = deviceApps) }
+                _state.update { it.copy(deviceApps = deviceApps, isLoadingDeviceApps = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logger.error("Failed to load device apps: ${e.message}")
+                _state.update { it.copy(isLoadingDeviceApps = false) }
                 _events.send(AppsEvent.ShowError(getString(Res.string.failed_to_load_apps)))
             }
         }
@@ -2070,6 +2072,7 @@ class AppsViewModel(
                 showLinkSheet = false,
                 linkStep = LinkStep.PickApp,
                 deviceApps = persistentListOf(),
+                isLoadingDeviceApps = false,
                 deviceAppSearchQuery = "",
                 selectedDeviceApp = null,
                 repoUrl = "",

@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import zed.rainxch.core.domain.model.settings.TranslationProvider
 import zed.rainxch.details.domain.model.TranslationResult
 
 internal class MicrosoftTranslator(
@@ -126,6 +127,7 @@ internal class MicrosoftTranslator(
         return TranslationResult(
             translatedText = translation,
             detectedSourceLanguage = detected,
+            provider = TranslationProvider.MICROSOFT,
         )
     }
 

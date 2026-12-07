@@ -11,6 +11,7 @@ import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
 import zed.rainxch.core.domain.model.appearance.ContentWidth
+import zed.rainxch.core.domain.model.appearance.DEFAULT_CUSTOM_ACCENT_HEX
 import zed.rainxch.core.domain.model.appearance.FontTheme
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
 import zed.rainxch.core.domain.model.installation.DhizukuAvailability
@@ -31,6 +32,8 @@ import zed.rainxch.tweaks.presentation.model.ProxyScopeFormState
 data class TweaksState(
     val selectedPersonality: AppPersonality = AppPersonality.MANGA,
     val selectedAccent: AccentId = AccentId.CRIMSON,
+    val customAccentHex: String = DEFAULT_CUSTOM_ACCENT_HEX,
+    val isCustomAccentDialogVisible: Boolean = false,
     val mangaPaper: MangaPaperId = MangaPaperId.DAY,
     val selectedThemeColor: AppTheme = AppTheme.NORD,
     val selectedFontTheme: FontTheme = FontTheme.CUSTOM,
@@ -64,6 +67,7 @@ data class TweaksState(
     val displayModeId: Int = SYSTEM_DEFAULT_DISPLAY_MODE_ID,
     val translationProvider: TranslationProvider = TranslationProvider.Default,
     val draftTranslationProvider: TranslationProvider? = null,
+    val useSelectedTranslationProviderOnly: Boolean = false,
     val youdaoAppKey: String = "",
     val youdaoAppSecret: String = "",
     val isYoudaoAppSecretVisible: Boolean = false,
@@ -72,6 +76,8 @@ data class TweaksState(
     val isLibreTranslateApiKeyVisible: Boolean = false,
     val deeplAuthKey: String = "",
     val isDeeplAuthKeyVisible: Boolean = false,
+    val googleApiKey: String = "",
+    val isGoogleApiKeyVisible: Boolean = false,
     val microsoftTranslatorKey: String = "",
     val microsoftTranslatorRegion: String = "",
     val isMicrosoftTranslatorKeyVisible: Boolean = false,

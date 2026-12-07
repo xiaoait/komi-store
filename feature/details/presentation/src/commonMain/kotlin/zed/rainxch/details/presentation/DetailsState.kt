@@ -12,6 +12,7 @@ import zed.rainxch.core.domain.model.account.github.GithubRelease
 import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
 import zed.rainxch.core.domain.model.account.github.GithubUserProfile
 import zed.rainxch.core.domain.model.apk.ApkInspection
+import zed.rainxch.core.domain.model.installation.DeviceApp
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.domain.model.system.SystemArchitecture
@@ -72,6 +73,7 @@ data class DetailsState(
     val whatsNewMeasuredHeightPx: Float? = null,
     val aboutTranslation: TranslationState = TranslationState(),
     val whatsNewTranslation: TranslationState = TranslationState(),
+    val descriptionTranslation: TranslationState = TranslationState(),
     val isLanguagePickerVisible: Boolean = false,
     val languagePickerTarget: TranslationTarget? = null,
     val deviceLanguageCode: String = "en",
@@ -82,6 +84,8 @@ data class DetailsState(
     val pendingInstallFilePath: String? = null,
     val showUninstallConfirmation: Boolean = false,
     val showUnlinkConfirmation: Boolean = false,
+    val isLinkingToLibrary: Boolean = false,
+    val linkCandidates: ImmutableList<DeviceApp> = persistentListOf(),
     val attestationStatus: AttestationStatus = AttestationStatus.UNCHECKED,
     val stalledStableSinceDays: Int? = null,
     val mergedChangelog: String? = null,

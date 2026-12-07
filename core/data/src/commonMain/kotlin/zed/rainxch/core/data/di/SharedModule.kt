@@ -290,6 +290,7 @@ val coreModule =
                 externalMatchApi = get(),
                 backendClient = get(),
                 forgejoClientRegistry = get(),
+                githubClientProvider = get(),
                 tweaksRepository = get(),
                 starredRepository = get(),
             )

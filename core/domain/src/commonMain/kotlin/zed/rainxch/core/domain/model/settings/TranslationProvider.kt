@@ -1,6 +1,7 @@
 package zed.rainxch.core.domain.model.settings
 
 enum class TranslationProvider {
+    BING,
     GOOGLE,
     YOUDAO,
     LIBRE_TRANSLATE,
@@ -9,7 +10,7 @@ enum class TranslationProvider {
     ;
 
     companion object {
-        val Default: TranslationProvider = GOOGLE
+        val Default: TranslationProvider = BING
 
         fun fromName(name: String?): TranslationProvider = entries.firstOrNull { it.name == name } ?: Default
     }

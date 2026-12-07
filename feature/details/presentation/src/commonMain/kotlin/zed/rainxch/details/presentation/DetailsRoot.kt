@@ -1,5 +1,8 @@
 package zed.rainxch.details.presentation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,18 +11,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
@@ -64,6 +73,7 @@ import zed.rainxch.core.domain.model.installation.InstallSource
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
 import zed.rainxch.core.presentation.components.InstalledAppIcon
 import zed.rainxch.core.presentation.components.ScrollbarContainer
+import zed.rainxch.core.presentation.components.dividers.KomiHorizontalDivider
 import zed.rainxch.core.presentation.components.bars.KomiTopBar
 import zed.rainxch.core.presentation.components.buttons.KomiActionRow
 import zed.rainxch.core.presentation.components.buttons.KomiActionRowItem
@@ -73,6 +83,7 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.overlays.KomiDialog
 import zed.rainxch.core.presentation.components.overlays.KomiToastState
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
+import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.progress.KomiLoadingIndicator
 import zed.rainxch.core.presentation.components.refresh.KomiPullToRefresh
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
@@ -474,6 +485,11 @@ fun DetailsRoot(
             )
         }
 
+        LinkToLibraryDialogs(
+            state = state,
+            onAction = viewModel::onAction,
+        )
+
         if (state.showExternalInstallerPrompt) {
             KomiDialog(
                 onDismissRequest = {
@@ -698,6 +714,132 @@ private fun PullToRefreshHost(
     }
 }
 
+@Composable
+private fun LinkToLibraryDialogs(
+    state: DetailsState,
+    onAction: (DetailsAction) -> Unit,
+) {
+    val colors = LocalPersonality.current.colors
+    val dialogShape = RoundedCornerShape(LocalPersonality.current.shape.corner)
+    if (state.isLinkingToLibrary) {
+        KomiDialog(
+            onDismissRequest = {
+                onAction(DetailsAction.OnCancelLinkToLibrary)
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .clip(dialogShape)
+                    .background(colors.surface)
+                    .border(
+                        width = 1.5.dp,
+                        color = colors.outline,
+                        shape = dialogShape,
+                    )
+                    .padding(24.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    KomiCircularProgress(modifier = Modifier.size(20.dp))
+
+                    Spacer(Modifier.width(12.dp))
+
+                    KomiText(
+                        text = stringResource(Res.string.loading),
+                        role = KomiTextRole.Body,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+    if (state.linkCandidates.isNotEmpty()) {
+        KomiDialog(
+            onDismissRequest = {
+                onAction(DetailsAction.OnDismissLinkAppPicker)
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .clip(dialogShape)
+                    .background(colors.surface)
+                    .border(
+                        width = 1.5.dp,
+                        color = colors.outline,
+                        shape = dialogShape,
+                    )
+                    .padding(24.dp),
+            ) {
+                KomiText(
+                    text = stringResource(Res.string.link_app_title),
+                    role = KomiTextRole.CardTitle,
+                    color = colors.onSurface,
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                KomiText(
+                    text = stringResource(Res.string.pick_installed_app),
+                    role = KomiTextRole.Body,
+                    color = colors.onSurfaceVariant,
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp),
+                ) {
+                    items(
+                        items = state.linkCandidates,
+                        key = { it.packageName },
+                    ) { app ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onAction(DetailsAction.OnSelectLinkCandidate(app.packageName))
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            InstalledAppIcon(
+                                packageName = app.packageName,
+                                appName = app.appName,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(LocalPersonality.current.shape.cornerSmall)),
+                            )
+
+                            Spacer(Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                KomiText(
+                                    text = app.appName,
+                                    role = KomiTextRole.ItemTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                KomiText(
+                                    text = app.packageName,
+                                    role = KomiTextRole.Caption,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        KomiHorizontalDivider(color = colors.divider)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalTime::class)
 @Composable
 private fun DetailsActions(
@@ -764,6 +906,17 @@ private fun DetailsActions(
                 },
             ),
         )
+        if (state.installedApp == null) {
+            add(
+                KomiActionRowItem(
+                    icon = Icons.Rounded.Link,
+                    title = stringResource(Res.string.details_link_to_library),
+                    onClick = {
+                        onAction(DetailsAction.OnLinkToLibrary)
+                    },
+                ),
+            )
+        }
         if (state.repository?.htmlUrl != null) {
             add(
                 KomiActionRowItem(

@@ -731,6 +731,8 @@
          E1 — Details unlink dialog
          ═══════════════════════════════════════════════════════════════ -->
     <string name="details_unlink_external_app_menu">從此倉庫取消關聯</string>
+    <string name="details_link_to_library">關聯到應用程式庫</string>
+    <string name="details_link_to_library_not_installed">未找到已安裝的相符應用，請先安裝。</string>
     <string name="details_unlink_external_app_dialog_title">取消關聯此應用？</string>
     <string name="details_unlink_external_app_dialog_body">我們將停止追蹤 %1$s 作為從此倉庫安裝的應用。該應用仍保留在您的裝置上 — 僅刪除關聯。</string>
     <string name="details_unlink_external_app_dialog_confirm">取消關聯</string>
@@ -1290,6 +1292,7 @@
     <string name="appearance_section_mode">模式</string>
     <string name="appearance_section_display">顯示</string>
     <string name="tweaks_accent_crimson">緋紅</string>
+    <string name="tweaks_accent_custom">自訂</string>
     <string name="tweaks_accent_cobalt">鈷藍</string>
     <string name="tweaks_accent_sun">暖陽</string>
     <string name="tweaks_accent_frost">霜白</string>
@@ -1345,6 +1348,9 @@
     <string name="tweaks_licenses_load_failed">無法載入許可證。</string>
     <string name="tweaks_app_info_website">網站</string>
     <string name="tweaks_clear_downloads_failed">清除下載失敗</string>
+    <string name="tweaks_custom_accent_hex">十六進位顏色</string>
+    <string name="tweaks_custom_accent_invalid_hex">輸入 6 位十六進位顏色，例如 #3B5BDB</string>
+    <string name="tweaks_custom_accent_title">自訂主題色</string>
     <string name="tweaks_custom_forge_invalid_hostname">請輸入有效的主機名（例如 forgejo.example.com）。</string>
     <string name="tweaks_custom_forge_save_failed">無法儲存該主機。請重試。</string>
     <string name="tweaks_custom_forge_remove_failed">無法移除該主機。請重試。</string>

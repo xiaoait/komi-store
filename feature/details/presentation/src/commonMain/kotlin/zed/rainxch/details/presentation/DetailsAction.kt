@@ -86,6 +86,16 @@ sealed interface DetailsAction {
 
     data object OnToggleFavorite : DetailsAction
 
+    data object OnLinkToLibrary : DetailsAction
+
+    data object OnCancelLinkToLibrary : DetailsAction
+
+    data object OnDismissLinkAppPicker : DetailsAction
+
+    data class OnSelectLinkCandidate(
+        val packageName: String,
+    ) : DetailsAction
+
     data object OnToggleStar : DetailsAction
 
     data object OnShareClick : DetailsAction

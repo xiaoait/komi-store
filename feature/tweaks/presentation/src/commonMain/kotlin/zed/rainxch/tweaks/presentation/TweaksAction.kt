@@ -23,6 +23,14 @@ sealed interface TweaksAction {
         val accent: AccentId,
     ) : TweaksAction
 
+    data object OnCustomAccentDialogOpen : TweaksAction
+
+    data object OnCustomAccentDialogDismiss : TweaksAction
+
+    data class OnCustomAccentConfirmed(
+        val hex: String,
+    ) : TweaksAction
+
     data class OnMangaPaperSelected(
         val paper: MangaPaperId,
     ) : TweaksAction
@@ -236,6 +244,14 @@ sealed interface TweaksAction {
 
     data object OnDeeplCredentialsSave : TweaksAction
 
+    data class OnGoogleApiKeyChanged(
+        val apiKey: String,
+    ) : TweaksAction
+
+    data object OnGoogleApiKeyVisibilityToggle : TweaksAction
+
+    data object OnGoogleCredentialsSave : TweaksAction
+
     data class OnMicrosoftTranslatorKeyChanged(
         val key: String,
     ) : TweaksAction
@@ -249,6 +265,10 @@ sealed interface TweaksAction {
     data object OnMicrosoftTranslatorCredentialsSave : TweaksAction
 
     data class OnAutoTranslateEnabledToggle(
+        val enabled: Boolean,
+    ) : TweaksAction
+
+    data class OnUseSelectedTranslationProviderOnlyToggle(
         val enabled: Boolean,
     ) : TweaksAction
 

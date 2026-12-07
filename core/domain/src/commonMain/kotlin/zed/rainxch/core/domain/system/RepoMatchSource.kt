@@ -6,5 +6,6 @@ enum class RepoMatchSource {
     FINGERPRINT,
     MANUAL,
     FORGEJO_SEARCH,
+    GITHUB_SEARCH,
     STARRED,
 }

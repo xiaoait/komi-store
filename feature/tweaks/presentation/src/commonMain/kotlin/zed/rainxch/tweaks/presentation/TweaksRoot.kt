@@ -43,6 +43,7 @@ import zed.rainxch.core.presentation.utils.constrainedContentWidth
 import zed.rainxch.githubstore.core.presentation.res.*
 import zed.rainxch.tweaks.presentation.components.ClearDownloadsDialog
 import zed.rainxch.tweaks.presentation.components.LanguagePickerSheet
+import zed.rainxch.tweaks.presentation.components.appearance.CustomAccentDialog
 import zed.rainxch.tweaks.presentation.components.desktop.TweaksDesktopContent
 import zed.rainxch.tweaks.presentation.components.sections.appSection
 import zed.rainxch.tweaks.presentation.components.sections.connectivitySection
@@ -158,6 +159,10 @@ fun TweaksRoot(
 
             TweaksEvent.OnDeeplCredentialsSaved -> {
                 coroutineScope.launch { toastState.success(getString(Res.string.translation_deepl_saved)) }
+            }
+
+            TweaksEvent.OnGoogleCredentialsSaved -> {
+                coroutineScope.launch { toastState.success(getString(Res.string.translation_google_saved)) }
             }
 
             TweaksEvent.OnMicrosoftTranslatorCredentialsSaved -> {
@@ -283,6 +288,13 @@ fun TweaksRoot(
             cacheSize = state.cacheSize,
             onDismissRequest = { viewModel.onAction(TweaksAction.OnClearDownloadsDismiss) },
             onConfirm = { viewModel.onAction(TweaksAction.OnClearDownloadsConfirm) },
+        )
+    }
+
+    if (state.isCustomAccentDialogVisible) {
+        CustomAccentDialog(
+            initialHex = state.customAccentHex,
+            onAction = viewModel::onAction,
         )
     }
 

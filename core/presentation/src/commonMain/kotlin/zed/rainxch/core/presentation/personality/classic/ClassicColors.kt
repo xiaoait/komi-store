@@ -15,16 +15,31 @@ fun classicColorScheme(
     dark: Boolean,
     amoled: Boolean = false,
     wallpaper: ColorScheme? = null,
+    customSeed: Color? = null,
 ): ColorScheme {
+    val seed = if (accent == AccentId.CUSTOM) customSeed ?: AccentId.COBALT.seed else accent.seed
     val scheme =
         wallpaper.takeIf { accent == AccentId.WALLPAPER }
             ?: dynamicColorScheme(
-                seedColor = accent.seed,
+                seedColor = seed,
                 isDark = dark,
                 style = if (accent == AccentId.MONO) PaletteStyle.Monochrome else PaletteStyle.TonalSpot,
                 specVersion = ColorSpec.SpecVersion.SPEC_2025,
             )
     return if (dark && amoled) scheme.amoled() else scheme
+}
+
+// Accepts an optional leading '#', exactly 6 hex digits; anything else is not a color.
+fun normalizeHexColor(raw: String): String? {
+    val digits = raw.trim().removePrefix("#")
+    if (digits.length != 6 || digits.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) return null
+    return "#${digits.uppercase()}"
+}
+
+fun parseHexColor(raw: String): Color? {
+    val hex = normalizeHexColor(raw) ?: return null
+    val value = hex.substring(1).toULong(16).toLong()
+    return Color(0xFF000000L or value)
 }
 
 // The same spec and style as the accents, from any seed: an app's icon color on its own page.
@@ -46,13 +61,20 @@ fun classicSeedScheme(
 fun classicAccentSwatch(
     accent: AccentId,
     dark: Boolean,
-): Pair<Color, Color> = classicColorScheme(accent, dark).let { it.primary to it.onPrimary }
+    customSeed: Color? = null,
+): Pair<Color, Color> =
+    if (accent == AccentId.CUSTOM) {
+        classicSeedScheme(customSeed ?: AccentId.COBALT.seed, dark).let { it.primary to it.onPrimary }
+    } else {
+        classicColorScheme(accent, dark).let { it.primary to it.onPrimary }
+    }
 
 // WALLPAPER falls back to Crimson where the platform has no wallpaper colors.
+// CUSTOM falls back to Cobalt until a custom hex is saved.
 private val AccentId.seed: Color
     get() =
         when (this) {
-            AccentId.COBALT -> Color(0xFF3B5BDB)
+            AccentId.COBALT, AccentId.CUSTOM -> Color(0xFF3B5BDB)
             AccentId.CRIMSON, AccentId.WALLPAPER -> Color(0xFFB3261E)
             AccentId.SUN -> Color(0xFFF4BE48)
             AccentId.FROST -> Color(0xFF00696E)

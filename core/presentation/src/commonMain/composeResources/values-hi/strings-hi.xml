@@ -771,6 +771,8 @@
          E1 — Details unlink dialog
          ═══════════════════════════════════════════════════════════════ -->
     <string name="details_unlink_external_app_menu">इस रिपो से अनलिंक करें</string>
+    <string name="details_link_to_library">ऐप लाइब्रेरी से लिंक करें</string>
+    <string name="details_link_to_library_not_installed">कोई मेल खाता ऐप इंस्टॉल नहीं है। पहले ऐप इंस्टॉल करें।</string>
     <string name="details_unlink_external_app_dialog_title">इस ऐप को अनलिंक करें?</string>
     <string name="details_unlink_external_app_dialog_body">हम %1$s को इस रिपो से इंस्टॉल के रूप में ट्रैक करना बंद कर देंगे। ऐप आपके डिवाइस पर रहेगा — केवल लिंक हटाया जाएगा।</string>
     <string name="details_unlink_external_app_dialog_confirm">अनलिंक करें</string>
@@ -1335,6 +1337,7 @@
     <string name="appearance_section_mode">मोड</string>
     <string name="appearance_section_display">डिस्प्ले</string>
     <string name="tweaks_accent_crimson">किरमिजी</string>
+    <string name="tweaks_accent_custom">कस्टम</string>
     <string name="tweaks_accent_cobalt">कोबाल्ट</string>
     <string name="tweaks_accent_sun">सूर्य</string>
     <string name="tweaks_accent_frost">पाला</string>
@@ -1390,6 +1393,9 @@
     <string name="tweaks_licenses_load_failed">लाइसेंस लोड नहीं हो सके।</string>
     <string name="tweaks_app_info_website">वेबसाइट</string>
     <string name="tweaks_clear_downloads_failed">डाउनलोड साफ़ करने में विफल</string>
+    <string name="tweaks_custom_accent_hex">हेक्स रंग</string>
+    <string name="tweaks_custom_accent_invalid_hex">6 अंकों का हेक्स रंग लिखें, जैसे #3B5BDB</string>
+    <string name="tweaks_custom_accent_title">कस्टम एक्सेंट</string>
     <string name="tweaks_custom_forge_invalid_hostname">मान्य होस्टनेम दर्ज करें (जैसे forgejo.example.com)।</string>
     <string name="tweaks_custom_forge_save_failed">होस्ट सहेजा नहीं जा सका। पुनः प्रयास करें।</string>
     <string name="tweaks_custom_forge_remove_failed">होस्ट हटाया नहीं जा सका। पुनः प्रयास करें।</string>

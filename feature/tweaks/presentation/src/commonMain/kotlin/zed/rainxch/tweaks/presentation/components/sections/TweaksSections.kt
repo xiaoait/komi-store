@@ -45,6 +45,8 @@ fun ColumnScope.lookAndFeelSection(
         accent = accent,
         onPersonalitySelected = onPersonalitySelected,
         onAccentSelected = onAccentSelected,
+        customAccentHex = state.customAccentHex,
+        onCustomAccentClick = { onAction(TweaksAction.OnCustomAccentDialogOpen) },
     )
     appearanceSectionContent(state = state, onAction = onAction)
     SettingsGroup {

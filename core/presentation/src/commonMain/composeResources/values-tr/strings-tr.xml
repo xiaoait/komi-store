@@ -770,6 +770,8 @@
          E1 — Details unlink dialog
          ═══════════════════════════════════════════════════════════════ -->
     <string name="details_unlink_external_app_menu">Bu depodan bağlantıyı kes</string>
+    <string name="details_link_to_library">Uygulama kitaplığına bağla</string>
+    <string name="details_link_to_library_not_installed">Eşleşen yüklü uygulama bulunamadı. Önce uygulamayı yükleyin.</string>
     <string name="details_unlink_external_app_dialog_title">Bu uygulamanın bağlantısı kesilsin mi?</string>
     <string name="details_unlink_external_app_dialog_body">%1$s uygulamasını bu depodan yüklü olarak takip etmeyi bırakacağız. Uygulama cihazınızda kalır — yalnızca bağlantı kaldırılır.</string>
     <string name="details_unlink_external_app_dialog_confirm">Bağlantıyı kes</string>
@@ -1330,6 +1332,7 @@
     <string name="appearance_section_mode">Mod</string>
     <string name="appearance_section_display">Görüntü</string>
     <string name="tweaks_accent_crimson">Kızıl</string>
+    <string name="tweaks_accent_custom">Özel</string>
     <string name="tweaks_accent_cobalt">Kobalt</string>
     <string name="tweaks_accent_sun">Güneş</string>
     <string name="tweaks_accent_frost">Kırağı</string>
@@ -1385,6 +1388,9 @@
     <string name="tweaks_licenses_load_failed">Lisanslar yüklenemedi.</string>
     <string name="tweaks_app_info_website">Web sitesi</string>
     <string name="tweaks_clear_downloads_failed">İndirmeler temizlenemedi</string>
+    <string name="tweaks_custom_accent_hex">Hex renk</string>
+    <string name="tweaks_custom_accent_invalid_hex">#3B5BDB gibi 6 haneli bir hex renk girin</string>
+    <string name="tweaks_custom_accent_title">Özel vurgu rengi</string>
     <string name="tweaks_custom_forge_invalid_hostname">Geçerli bir host adı girin (ör. forgejo.example.com).</string>
     <string name="tweaks_custom_forge_save_failed">Host kaydedilemedi. Tekrar deneyin.</string>
     <string name="tweaks_custom_forge_remove_failed">Host kaldırılamadı. Tekrar deneyin.</string>

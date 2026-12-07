@@ -3,6 +3,8 @@ package zed.rainxch.details.presentation.whatsnew
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -10,6 +12,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import zed.rainxch.core.domain.model.account.github.GithubRelease
 import zed.rainxch.core.presentation.utils.formatIsoDateOrRaw
+import zed.rainxch.details.domain.model.TranslationFailedException
 import zed.rainxch.details.domain.repository.DetailsRepository
 import zed.rainxch.details.domain.repository.TranslationRepository
 import zed.rainxch.details.presentation.model.SupportedLanguages
@@ -19,6 +22,7 @@ import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_load
 import zed.rainxch.githubstore.core.presentation.res.no_release_notes
 import zed.rainxch.githubstore.core.presentation.res.translation_failed
+import zed.rainxch.githubstore.core.presentation.res.translation_failed_with_reason
 
 class DetailsWhatsNewViewModel(
     private val repositoryId: Long,
@@ -36,6 +40,8 @@ class DetailsWhatsNewViewModel(
 
     private var rawReleases: List<GithubRelease> = emptyList()
     private var noReleaseNotes: String = ""
+    private val releaseTranslations = mutableMapOf<Long, TranslationState>()
+    private val translationJobs = mutableMapOf<Long, Job>()
 
     init {
         load()
@@ -45,66 +51,65 @@ class DetailsWhatsNewViewModel(
         load()
     }
 
-    fun translate(targetLanguageCode: String) {
-        val body = rawReleases.firstOrNull()?.description.orEmpty()
+    fun translate(
+        releaseId: Long,
+        targetLanguageCode: String,
+    ) {
+        val body = rawReleases.firstOrNull { it.id == releaseId }?.description.orEmpty()
         if (body.isBlank()) return
         val displayName = SupportedLanguages.all.firstOrNull { it.code == targetLanguageCode }?.displayName
-        _state.update {
-            it.copy(
-                translation =
-                    it.translation.copy(
-                        isTranslating = true,
-                        targetLanguageCode = targetLanguageCode,
-                        targetLanguageDisplayName = displayName,
-                        error = null,
-                    ),
+        releaseTranslations[releaseId] =
+            (releaseTranslations[releaseId] ?: TranslationState()).copy(
+                isTranslating = true,
+                targetLanguageCode = targetLanguageCode,
+                targetLanguageDisplayName = displayName,
+                error = null,
             )
-        }
-        viewModelScope.launch {
-            runCatching {
-                translationRepository.translate(body, targetLanguageCode)
-            }.onSuccess { result ->
-                _state.update {
-                    it.copy(
-                        translation =
-                            it.translation.copy(
-                                isTranslating = false,
-                                translatedText = result.translatedText,
-                                isShowingTranslation = true,
-                                detectedSourceLanguage = result.detectedSourceLanguage,
-                                error = null,
-                            ),
-                    )
-                }
-                rebuild()
-            }.onFailure { _ ->
-                _state.update {
-                    it.copy(
-                        translation =
-                            it.translation.copy(
-                                isTranslating = false,
-                                error = getString(Res.string.translation_failed),
-                            ),
-                    )
+        rebuild()
+        translationJobs[releaseId]?.cancel()
+        translationJobs[releaseId] =
+            viewModelScope.launch {
+                try {
+                    val result = translationRepository.translate(body, targetLanguageCode)
+                    releaseTranslations[releaseId] =
+                        (releaseTranslations[releaseId] ?: TranslationState()).copy(
+                            isTranslating = false,
+                            translatedText = result.translatedText,
+                            isShowingTranslation = true,
+                            detectedSourceLanguage = result.detectedSourceLanguage,
+                            provider = result.provider,
+                            error = null,
+                        )
+                    rebuild()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val failureText =
+                        if (e is TranslationFailedException) {
+                            getString(Res.string.translation_failed_with_reason, e.reason)
+                        } else {
+                            getString(Res.string.translation_failed)
+                        }
+                    releaseTranslations[releaseId] =
+                        (releaseTranslations[releaseId] ?: TranslationState()).copy(
+                            isTranslating = false,
+                            error = failureText,
+                        )
+                    rebuild()
                 }
             }
-        }
     }
 
-    fun toggleTranslation() {
-        _state.update {
-            it.copy(
-                translation =
-                    it.translation.copy(
-                        isShowingTranslation = !it.translation.isShowingTranslation,
-                    ),
-            )
-        }
+    fun toggleTranslation(releaseId: Long) {
+        val current = releaseTranslations[releaseId] ?: return
+        releaseTranslations[releaseId] = current.copy(isShowingTranslation = !current.isShowingTranslation)
         rebuild()
     }
 
-    fun clearTranslation() {
-        _state.update { it.copy(translation = TranslationState()) }
+    fun clearTranslation(releaseId: Long) {
+        translationJobs[releaseId]?.cancel()
+        translationJobs.remove(releaseId)
+        releaseTranslations.remove(releaseId)
         rebuild()
     }
 
@@ -165,16 +170,13 @@ class DetailsWhatsNewViewModel(
     }
 
     private fun rebuild() {
-        val translation = _state.value.translation
         val releases =
             rawReleases
-                .mapIndexed { index, release ->
-                    val isLatest = index == 0
-                    val translated =
-                        translation.translatedText
-                            ?.takeIf { isLatest && translation.isShowingTranslation }
+                .map { release ->
+                    val translation = releaseTranslations[release.id] ?: TranslationState()
                     val body =
-                        translated
+                        translation.translatedText
+                            ?.takeIf { translation.isShowingTranslation }
                             ?: release.description?.takeIf { it.isNotBlank() }
                             ?: noReleaseNotes
                     WhatsNewReleaseUi(
@@ -182,6 +184,7 @@ class DetailsWhatsNewViewModel(
                         tagName = release.tagName,
                         publishedDate = formatIsoDateOrRaw(release.publishedAt),
                         body = body,
+                        translation = translation,
                     )
                 }.toImmutableList()
         _state.update { it.copy(releases = releases) }

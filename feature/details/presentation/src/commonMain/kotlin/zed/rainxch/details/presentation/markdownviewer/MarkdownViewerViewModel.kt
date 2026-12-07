@@ -15,6 +15,7 @@ import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.parser.CancellationToken
 import org.intellij.markdown.parser.MarkdownParser
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.details.domain.model.TranslationFailedException
 import zed.rainxch.details.domain.repository.DetailsRepository
 import zed.rainxch.details.domain.repository.TranslationRepository
 import zed.rainxch.details.presentation.model.SupportedLanguages
@@ -22,6 +23,7 @@ import zed.rainxch.details.presentation.model.TranslationState
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_load
 import zed.rainxch.githubstore.core.presentation.res.translation_failed
+import zed.rainxch.githubstore.core.presentation.res.translation_failed_with_reason
 
 private const val RENDER_ENTER_DELAY_MS = 350L
 
@@ -77,18 +79,25 @@ class MarkdownViewerViewModel(
                                 translatedText = result.translatedText,
                                 isShowingTranslation = true,
                                 detectedSourceLanguage = result.detectedSourceLanguage,
+                                provider = result.provider,
                                 error = null,
                             ),
                     )
                 }
                 recompose()
-            }.onFailure { _ ->
+            }.onFailure { e ->
+                val failureText =
+                    if (e is TranslationFailedException) {
+                        getString(Res.string.translation_failed_with_reason, e.reason)
+                    } else {
+                        getString(Res.string.translation_failed)
+                    }
                 _state.update {
                     it.copy(
                         translation =
                             it.translation.copy(
                                 isTranslating = false,
-                                error = getString(Res.string.translation_failed),
+                                error = failureText,
                             ),
                     )
                 }

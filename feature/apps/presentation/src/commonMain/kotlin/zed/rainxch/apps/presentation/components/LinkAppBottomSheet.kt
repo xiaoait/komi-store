@@ -87,6 +87,7 @@ fun LinkAppBottomSheet(
             when (step) {
                 LinkStep.PickApp -> PickAppStep(
                     deviceApps = state.filteredDeviceApps,
+                    isLoading = state.isLoadingDeviceApps,
                     searchQuery = state.deviceAppSearchQuery,
                     onSearchChange = { onAction(AppsAction.OnDeviceAppSearchChange(it)) },
                     onAppSelected = { onAction(AppsAction.OnDeviceAppSelected(it)) },
@@ -141,6 +142,7 @@ fun LinkAppBottomSheet(
 @Composable
 private fun PickAppStep(
     deviceApps: ImmutableList<DeviceAppUi>,
+    isLoading: Boolean,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     onAppSelected: (DeviceAppUi) -> Unit,
@@ -197,7 +199,29 @@ private fun PickAppStep(
                 )
             }
 
-            if (deviceApps.isEmpty()) {
+            if (isLoading) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        KomiCircularProgress(
+                            modifier = Modifier.size(20.dp),
+                        )
+
+                        Spacer(Modifier.width(12.dp))
+
+                        KomiText(
+                            text = stringResource(Res.string.loading),
+                            role = KomiTextRole.Body,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else if (deviceApps.isEmpty()) {
                 item {
                     Box(
                         modifier = Modifier
@@ -556,6 +580,7 @@ private fun SuggestionRow(
                             RepoMatchSource.SEARCH -> stringResource(Res.string.match_source_search)
                             RepoMatchSource.MANUAL -> stringResource(Res.string.match_source_manual)
                             RepoMatchSource.FORGEJO_SEARCH -> stringResource(Res.string.match_source_search)
+                            RepoMatchSource.GITHUB_SEARCH -> stringResource(Res.string.match_source_search)
                             RepoMatchSource.STARRED -> stringResource(Res.string.match_source_starred)
                         },
                         role = KomiTextRole.Caption,

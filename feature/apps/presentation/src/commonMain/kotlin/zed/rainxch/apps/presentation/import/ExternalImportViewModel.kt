@@ -963,6 +963,7 @@ class ExternalImportViewModel(
                     RepoMatchSource.FINGERPRINT -> SuggestionSource.FINGERPRINT
                     RepoMatchSource.MANUAL -> SuggestionSource.MANUAL
                     RepoMatchSource.FORGEJO_SEARCH -> SuggestionSource.SEARCH
+                    RepoMatchSource.GITHUB_SEARCH -> SuggestionSource.SEARCH
                     RepoMatchSource.STARRED -> SuggestionSource.STARRED
                 },
             stars = stars,
