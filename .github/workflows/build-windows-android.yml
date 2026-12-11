@@ -1,8 +1,11 @@
-name: Build Windows Installers
+name: Build Windows and Android
 
-# 简化版：只编 Windows（EXE + MSI + 便携版 zip），不要签名、不要 macOS/Linux。
-# 用法：把这个文件放进仓库的 .github/workflows/ 目录，推代码或在 Actions 页面点 Run workflow 即可。
-# 产物在那次运行的 Artifacts 里下载（windows-installers、windows-portable），保留 30 天。
+# Windows（EXE + MSI + 便携版 zip）+ Android（未签名 release APK）。
+# 注意：Android APK 是未签名的，下载后需用 komi-fix.keystore 签名才能安装。
+# 用法：推代码或在 Actions 页面点 Run workflow 即可。
+# 产物在那次运行的 Artifacts 里下载（windows-installers、windows-portable、android-apk），保留 30 天。
+# 分钟估算：Windows 约 10 分钟 + Android 约 15–40 分钟，都是 1 倍计费，一次全跑约 25–50 分钟。
+# 免费额度每月 2000 分钟，Windows + Android 一个月能跑 40–80 次。
 
 on:
   push:
@@ -103,6 +106,56 @@ jobs:
         with:
           name: windows-portable
           path: windows-portable/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: false
+          gradle-home-cache-cleanup: true
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+        shell: bash
+
+      - name: Build Android release APK (unsigned)
+        run: |
+          set -euo pipefail
+          retry() {
+            local n=1 max=3 delay=5
+            while true; do
+              echo "Attempt #$n: $*"
+              "$@" && break
+              [ $n -ge $max ] && { echo "Failed after $n attempts."; return 1; }
+              n=$((n+1)); echo "Retrying in ${delay}s..."; sleep $delay; delay=$((delay*2))
+            done
+          }
+          retry ./gradlew spotlessApply :androidApp:assembleRelease
+        shell: bash
+
+      - name: Upload Android APK (unsigned)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apk
+          path: androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
