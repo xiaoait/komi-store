@@ -1,7 +1,9 @@
 name: Build Windows and Android
 
-# Windows（EXE + MSI + 便携版 zip）+ Android（未签名 release APK）。
-# 注意：Android APK 是未签名的，下载后需用 komi-fix.keystore 签名才能安装。
+# Windows（EXE + MSI + 便携版 zip）+ Android（已签名 release APK）。
+# Android APK 用仓库 Secrets 里的 komi-fix.keystore 签名
+# （ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_PASSWORD / ANDROID_KEY_ALIAS），
+# 下载下来直接能装，和本地编的同签名，可直接覆盖。
 # 用法：推代码或在 Actions 页面点 Run workflow 即可。
 # 产物在那次运行的 Artifacts 里下载（windows-installers、windows-portable、android-apk），保留 30 天。
 # 分钟估算：Windows 约 10 分钟 + Android 约 15–40 分钟，都是 1 倍计费，一次全跑约 25–50 分钟。
@@ -159,11 +161,36 @@ jobs:
           retry ./gradlew spotlessApply :androidApp:assembleRelease
         shell: bash
 
-      - name: Upload Android APK (unsigned)
+      - name: Sign Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > komi-fix.keystore
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          UNSIGNED=androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk
+          ALIGNED=androidApp/build/outputs/apk/release/androidApp-release-aligned.apk
+          VERSION=$(grep -m1 'projectVersionName' gradle/libs.versions.toml | sed -E 's/.*"(.*)".*/\1/')
+          SIGNED="Komi-Store-$VERSION-android.apk"
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$UNSIGNED" "$ALIGNED"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks komi-fix.keystore \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --out "$SIGNED" "$ALIGNED"
+          "$BUILD_TOOLS/apksigner" verify "$SIGNED"
+          ls -la "$SIGNED"
+        shell: bash
+
+      - name: Upload Android APK (signed)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-apk
-          path: androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk
+          path: Komi-Store-*-android.apk
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
