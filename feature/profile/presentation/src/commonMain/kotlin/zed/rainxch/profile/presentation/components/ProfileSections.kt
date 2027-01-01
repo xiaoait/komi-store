@@ -341,6 +341,7 @@ private fun SignedInContent(
         }
     }
     Spacer(Modifier.height(4.dp))
+    state.loginInfo?.let { info -> LoginInfoLines(info) }
     MetricsStrip(
         repos = profile?.repositoryCount,
         followers = profile?.followers,
@@ -349,6 +350,43 @@ private fun SignedInContent(
             profile?.let { onAction(ProfileAction.OnRepositoriesClick(it.username)) }
         },
     )
+}
+
+@Composable
+private fun LoginInfoLines(info: zed.rainxch.core.domain.model.account.LoginInfo) {
+    val colors = LocalPersonality.current.colors
+    val method =
+        when (info.loginMethod) {
+            "device" -> stringResource(Res.string.profile_login_method_device)
+            "web" -> stringResource(Res.string.profile_login_method_web)
+            "pat" -> stringResource(Res.string.profile_login_method_pat)
+            else -> stringResource(Res.string.profile_login_method_unknown)
+        }
+    val scope = info.scope?.takeIf { it.isNotBlank() }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        KomiText(
+            text = stringResource(Res.string.profile_login_method, method),
+            role = KomiTextRole.Caption,
+            color = colors.onSurfaceVariant,
+        )
+        KomiText(
+            text =
+                if (scope != null) {
+                    stringResource(Res.string.profile_login_scope, scope)
+                } else {
+                    stringResource(Res.string.profile_login_scope_unknown)
+                },
+            role = KomiTextRole.Caption,
+            color = colors.onSurfaceVariant,
+        )
+        if (info.scopeKnownButCannotStar) {
+            KomiText(
+                text = stringResource(Res.string.profile_login_scope_no_star),
+                role = KomiTextRole.Caption,
+                color = colors.error,
+            )
+        }
+    }
 }
 
 @Composable
@@ -393,6 +431,8 @@ private fun MetricsStrip(
             label = stringResource(Res.string.followers),
             modifier = Modifier
                 .weight(1f)
+                .clip(RoundedCornerShape(LocalPersonality.current.shape.cornerSmall))
+                .clickable(onClick = onReposClick)
                 .padding(vertical = 6.dp),
         )
         MetricDivider()
@@ -401,6 +441,8 @@ private fun MetricsStrip(
             label = stringResource(Res.string.following),
             modifier = Modifier
                 .weight(1f)
+                .clip(RoundedCornerShape(LocalPersonality.current.shape.cornerSmall))
+                .clickable(onClick = onReposClick)
                 .padding(vertical = 6.dp),
         )
     }

@@ -172,6 +172,18 @@ fun TweaksRoot(
             TweaksEvent.OnDiagnosticsShareFailed -> {
                 coroutineScope.launch { toastState.danger(getString(Res.string.tweaks_diagnostics_share_error)) }
             }
+
+            TweaksEvent.OnMigrateExportDone -> {
+                coroutineScope.launch { toastState.success(getString(Res.string.migrate_export_done)) }
+            }
+
+            TweaksEvent.OnMigrateImportRestarting -> {
+                coroutineScope.launch { toastState.info(getString(Res.string.migrate_import_restarting)) }
+            }
+
+            TweaksEvent.OnMigrateFailed -> {
+                coroutineScope.launch { toastState.danger(getString(Res.string.migrate_failed)) }
+            }
         }
     }
 

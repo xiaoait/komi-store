@@ -43,14 +43,15 @@ import zed.rainxch.core.presentation.layout.rememberWidthCappedStaggeredCells
 fun CategoryListRoot(
     category: HomeCategory,
     onNavigateBack: () -> Unit,
-    onNavigateToDetails: (Long) -> Unit,
+    onNavigateToDetails: (repoId: Long, owner: String, repo: String, sourceHost: String?) -> Unit,
     viewModel: CategoryListViewModel = koinViewModel { parametersOf(category) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
-            is CategoryListEvent.NavigateToDetails -> onNavigateToDetails(event.repoId)
+            is CategoryListEvent.NavigateToDetails ->
+                onNavigateToDetails(event.repoId, event.owner, event.repo, event.sourceHost)
         }
     }
 
@@ -127,7 +128,7 @@ private fun CategoryListScreen(
                     ) { index, card ->
                         DiscoveryRepoCard(
                             discoveryRepositoryUi = card.toDiscoveryUi(),
-                            onClick = { onAction(CategoryListAction.OnRepoClick(card.id)) },
+                            onClick = { onAction(CategoryListAction.OnRepoClick(card.rawRepository)) },
                             onShareClick = { },
                             rank = index + 1,
                             feed = if (state.category == HomeCategory.MOST_POPULAR) {

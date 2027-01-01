@@ -512,6 +512,7 @@ class DefaultDownloadOrchestratorParkTest {
             suggestedFileName: String?,
             bypassMirror: Boolean,
             identity: AssetIdentity?,
+            segmentUrls: List<String>,
         ): Flow<DownloadProgress> = error("the single-source downloader is the fallback; the multi-source one succeeds")
 
         override suspend fun saveToFile(

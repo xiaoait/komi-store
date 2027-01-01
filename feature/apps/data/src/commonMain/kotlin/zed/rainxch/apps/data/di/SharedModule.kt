@@ -16,6 +16,9 @@ val appsModule =
                 packageMonitor = get(),
                 tweaksRepository = get(),
                 forgejoClientRegistry = get(),
+                gitlabClientRegistry = get(),
+                gitcodeClientRegistry = get(),
+                giteeClientRegistry = get(),
             )
         }
     }

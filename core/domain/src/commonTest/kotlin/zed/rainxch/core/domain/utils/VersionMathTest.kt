@@ -481,4 +481,28 @@ class VersionMathTest {
             ),
         )
     }
+
+    @Test
+    fun numeric_cores_equal_ignores_surrounding_suffixes() {
+        assertTrue(VersionMath.numericCoresEqual("v1.2.3", "1.2.3"))
+        assertTrue(VersionMath.numericCoresEqual("release-1.2.3", "1.2.3"))
+        assertTrue(VersionMath.numericCoresEqual("1.2.3", "1.2.3-1c19925b5"))
+        assertTrue(VersionMath.numericCoresEqual("1.2.0", "1.2"))
+        // Prerelease ordering and stripped suffix installed names.
+        assertTrue(VersionMath.compareVersions("0.9.7", "0.9.7-pre.2") > 0)
+        assertTrue(VersionMath.compareVersions("0.9.7-pre.2", "0.9.6") > 0)
+        assertFalse(VersionMath.isVersionNewer("0.9.7-pre.2", "0.9.7"))
+        assertFalse(VersionMath.isVersionNewer("0.9.6", "0.9.7"))
+        assertTrue(VersionMath.isSameBuildCandidate("0.9.7", "0.9.7-pre.2"))
+        assertTrue(VersionMath.isSameBuildCandidate("1.0.0", "v1.0.0-beta.3"))
+        assertTrue(VersionMath.isSameBuildCandidate("2.1", "2.1-rc.1"))
+        assertFalse(VersionMath.isSameBuildCandidate("0.9.7", "0.9.6"))
+        assertFalse(VersionMath.isSameBuildCandidate("0.9.6", "0.9.7-pre.2"))
+        assertFalse(VersionMath.numericCoresEqual("1.2.4", "1.2.3"))
+        assertFalse(VersionMath.numericCoresEqual("1.2.4", "1.2.3-1c19925b5"))
+        assertFalse(VersionMath.numericCoresEqual("nightly", "1.2.3"))
+        assertFalse(VersionMath.numericCoresEqual("", "1.2.3"))
+        assertFalse(VersionMath.numericCoresEqual(null, null))
+        assertFalse(VersionMath.numericCoresEqual("45", "45"))
+    }
 }

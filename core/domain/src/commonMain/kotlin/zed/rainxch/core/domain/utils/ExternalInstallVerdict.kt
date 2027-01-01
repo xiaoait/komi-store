@@ -47,7 +47,15 @@ private fun compareAndDecide(
     val latest = VersionMath.normalizeVersion(latestVersion)
     if (system.isEmpty() || latest.isEmpty()) return VersionVerdict.UNKNOWN
 
-    if (!VersionMath.versionsReconcilable(system, latest)) return VersionVerdict.UNKNOWN
+    if (!VersionMath.versionsReconcilable(system, latest)) {
+        // The full strings cannot be ordered, but an identical numeric core
+        // still proves the device runs this release.
+        return if (VersionMath.numericCoresEqual(system, latest)) {
+            VersionVerdict.UP_TO_DATE
+        } else {
+            VersionVerdict.UNKNOWN
+        }
+    }
 
     val cmp = VersionMath.compareVersions(system, latest)
     return when {

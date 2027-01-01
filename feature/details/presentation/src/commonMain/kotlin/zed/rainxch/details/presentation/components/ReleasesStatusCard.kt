@@ -28,12 +28,24 @@ import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.loading_releases
 import zed.rainxch.githubstore.core.presentation.res.no_releases_published
+import zed.rainxch.githubstore.core.presentation.res.releases_auth_failed
+import zed.rainxch.githubstore.core.presentation.res.releases_auth_failed_description
 import zed.rainxch.githubstore.core.presentation.res.releases_load_failed
 import zed.rainxch.githubstore.core.presentation.res.releases_load_failed_description
+import zed.rainxch.githubstore.core.presentation.res.releases_not_found
+import zed.rainxch.githubstore.core.presentation.res.releases_not_found_description
+import zed.rainxch.githubstore.core.presentation.res.releases_rate_limited
+import zed.rainxch.githubstore.core.presentation.res.releases_rate_limited_description
+import zed.rainxch.githubstore.core.presentation.res.releases_rate_limited_retry
+import zed.rainxch.githubstore.core.presentation.res.releases_rate_limited_token_hint
 import zed.rainxch.githubstore.core.presentation.res.retry
 
 enum class ReleasesStatus {
     FAILED,
+    RATE_LIMITED,
+    RATE_LIMITED_TOKEN_HINT,
+    AUTH_FAILED,
+    NOT_FOUND,
     RETRYING,
     EMPTY,
 }
@@ -43,6 +55,7 @@ fun ReleasesStatusCard(
     status: ReleasesStatus,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    retryAfterSeconds: Long? = null,
 ) {
     val colors = LocalPersonality.current.colors
     KomiSurface(
@@ -70,6 +83,86 @@ fun ReleasesStatusCard(
                     )
                     KomiText(
                         text = stringResource(Res.string.releases_load_failed_description),
+                        role = KomiTextRole.Body,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    KomiButton(
+                        label = stringResource(Res.string.retry),
+                        onClick = onRetry,
+                    )
+                }
+
+                ReleasesStatus.RATE_LIMITED,
+                ReleasesStatus.RATE_LIMITED_TOKEN_HINT,
+                -> {
+                    KomiIcon(
+                        imageVector = Icons.Outlined.CloudOff,
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    KomiText(
+                        text = stringResource(Res.string.releases_rate_limited),
+                        role = KomiTextRole.CardTitle,
+                        color = colors.onSurface,
+                    )
+                    KomiText(
+                        text =
+                            stringResource(
+                                if (status == ReleasesStatus.RATE_LIMITED_TOKEN_HINT) {
+                                    Res.string.releases_rate_limited_token_hint
+                                } else {
+                                    Res.string.releases_rate_limited_description
+                                },
+                            ),
+                        role = KomiTextRole.Body,
+                        color = colors.onSurfaceVariant,
+                    )
+                    if (retryAfterSeconds != null && retryAfterSeconds > 0) {
+                        KomiText(
+                            text = stringResource(Res.string.releases_rate_limited_retry, retryAfterSeconds),
+                            role = KomiTextRole.Body,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    KomiButton(
+                        label = stringResource(Res.string.retry),
+                        onClick = onRetry,
+                    )
+                }
+
+                ReleasesStatus.AUTH_FAILED,
+                ReleasesStatus.NOT_FOUND,
+                -> {
+                    KomiIcon(
+                        imageVector = Icons.Outlined.CloudOff,
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    KomiText(
+                        text =
+                            stringResource(
+                                if (status == ReleasesStatus.AUTH_FAILED) {
+                                    Res.string.releases_auth_failed
+                                } else {
+                                    Res.string.releases_not_found
+                                },
+                            ),
+                        role = KomiTextRole.CardTitle,
+                        color = colors.onSurface,
+                    )
+                    KomiText(
+                        text =
+                            stringResource(
+                                if (status == ReleasesStatus.AUTH_FAILED) {
+                                    Res.string.releases_auth_failed_description
+                                } else {
+                                    Res.string.releases_not_found_description
+                                },
+                            ),
                         role = KomiTextRole.Body,
                         color = colors.onSurfaceVariant,
                     )

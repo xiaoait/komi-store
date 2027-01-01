@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,17 +33,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import zed.rainxch.core.domain.model.appearance.DockGlassStyle
 import zed.rainxch.core.presentation.components.badge.KomiBadge
 import zed.rainxch.core.presentation.components.badge.KomiBadgeSize
 import zed.rainxch.core.presentation.components.badge.KomiBadgedBox
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.core.presentation.locals.LocalDockGlass
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
@@ -168,15 +173,38 @@ private fun ClassicBottomBar(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // On the page itself, like the top bar: the selected item's indicator is enough.
-    ClassicNavRow(
-        items = items,
-        selectedId = selectedId,
-        onSelect = onSelect,
-        containerColor = LocalPersonality.current.colors.background,
-        windowInsets = ShortNavigationBarDefaults.windowInsets,
-        modifier = modifier,
-    )
+    val glass = LocalDockGlass.current
+    if (glass.style == DockGlassStyle.OFF) {
+        // On the page itself, like the top bar: the selected item's indicator is enough.
+        ClassicNavRow(
+            items = items,
+            selectedId = selectedId,
+            onSelect = onSelect,
+            containerColor = LocalPersonality.current.colors.background,
+            windowInsets = ShortNavigationBarDefaults.windowInsets,
+            modifier = modifier,
+        )
+        return
+    }
+    val spec = dockGlassSpec(glass, LocalPersonality.current.colors)
+    val fullWidth = glass.style == DockGlassStyle.FULL_WIDTH
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(if (fullWidth) Modifier else Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp))
+                .shadow(spec.shadowElevation, spec.shape, clip = false),
+    ) {
+        Box(modifier = Modifier.matchParentSize().dockGlassBackground(spec, null, { androidx.compose.ui.geometry.Offset.Zero }, 0f))
+        ClassicNavRow(
+            items = items,
+            selectedId = selectedId,
+            onSelect = onSelect,
+            containerColor = Color.Transparent,
+            windowInsets = if (fullWidth) ShortNavigationBarDefaults.windowInsets else WindowInsets(0, 0, 0, 0),
+            modifier = Modifier.clip(spec.shape),
+        )
+    }
 }
 
 // Material's short navigation bar; the tab card puts the same row inside itself.

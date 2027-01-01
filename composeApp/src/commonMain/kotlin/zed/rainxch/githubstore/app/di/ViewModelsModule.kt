@@ -158,6 +158,7 @@ val viewModelsModule =
                 hiddenReposRepository = get(),
                 userSessionRepository = get(),
                 browseFilterStore = get(),
+                hostTokenRepository = get(),
                 initialPlatform = params.getOrNull<DiscoveryPlatform>(),
             )
         }
@@ -178,6 +179,8 @@ val viewModelsModule =
                 category = params.get(),
                 homeRepository = get(),
                 tweaksRepository = get(),
+                translationRepository = get(),
+                logger = get(),
             )
         }
         viewModel {
@@ -185,6 +188,7 @@ val viewModelsModule =
                 mirrorRepository = get(),
                 testHttpClient = get(qualifier = named("test")),
                 logger = get(),
+                networkKindProvider = get(),
             )
         }
     }

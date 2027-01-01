@@ -25,4 +25,22 @@ interface SearchRepository {
         platform: DiscoveryPlatform,
         page: Int,
     ): ExploreResult
+
+    suspend fun exploreFromGitlab(
+        query: String,
+        platform: DiscoveryPlatform,
+        page: Int,
+    ): ExploreResult
+
+    suspend fun exploreFromGitcode(
+        query: String,
+        platform: DiscoveryPlatform,
+        page: Int,
+    ): ExploreResult
+
+    suspend fun exploreFromGitee(
+        query: String,
+        platform: DiscoveryPlatform,
+        page: Int,
+    ): ExploreResult
 }

@@ -14,6 +14,9 @@ val searchModule =
                 backendApiClient = get(),
                 cacheManager = get(),
                 forgejoClientRegistry = get(),
+                gitlabClientRegistry = get(),
+                gitcodeClientRegistry = get(),
+                giteeClientRegistry = get(),
                 tokenStore = get(),
             )
         }

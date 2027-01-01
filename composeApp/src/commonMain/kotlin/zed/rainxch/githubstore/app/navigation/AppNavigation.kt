@@ -43,12 +43,14 @@ import zed.rainxch.apps.presentation.starred.StarredPickerRoot
 import zed.rainxch.auth.presentation.AuthenticationRoot
 import zed.rainxch.core.domain.isDesktop
 import zed.rainxch.core.domain.model.appearance.ContentWidth
+import zed.rainxch.core.domain.model.appearance.DockGlassSettings
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.presentation.components.adaptive.AdaptiveDetailArgs
 import zed.rainxch.core.presentation.components.adaptive.AdaptiveListDetailScaffold
 import zed.rainxch.core.presentation.components.adaptive.rememberAdaptiveListDetailState
 import zed.rainxch.core.presentation.locals.LocalAnimatedVisibilityScope
 import zed.rainxch.core.presentation.locals.LocalContentWidth
+import zed.rainxch.core.presentation.locals.LocalDockGlass
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.LocalScrollbarEnabled
 import zed.rainxch.core.presentation.locals.LocalSharedTransitionScope
@@ -95,6 +97,7 @@ fun AppNavigation(
     navController: NavHostController,
     isScrollbarEnabled: Boolean,
     contentWidth: ContentWidth,
+    dockGlass: DockGlassSettings = DockGlassSettings(),
 ) {
     val appsViewModel = koinViewModel<AppsViewModel>()
     val appsState by appsViewModel.state.collectAsStateWithLifecycle()
@@ -106,6 +109,7 @@ fun AppNavigation(
     CompositionLocalProvider(
         LocalScrollbarEnabled provides isScrollbarEnabled,
         LocalContentWidth provides contentWidth,
+        LocalDockGlass provides dockGlass,
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val rail = maxWidth < 1140.dp
@@ -224,15 +228,23 @@ fun AppNavigation(
                                         emptyPaneSubtitle = stringResource(Res.string.adaptive_pick_repo_subtitle),
                                         list = { isExpanded ->
                                             FeedRoot(
-                                                onNavigateToDetails = { repoId ->
+                                                onNavigateToDetails = { repoId, owner, repo, sourceHost ->
                                                     if (isExpanded) {
                                                         listDetailState.select(
-                                                            AdaptiveDetailArgs(repositoryId = repoId),
+                                                            AdaptiveDetailArgs(
+                                                                repositoryId = repoId,
+                                                                owner = owner,
+                                                                repo = repo,
+                                                                sourceHost = sourceHost,
+                                                            ),
                                                         )
                                                     } else {
                                                         navController.navigate(
                                                             GithubStoreGraph.DetailsScreen(
                                                                 repositoryId = repoId,
+                                                                owner = owner,
+                                                                repo = repo,
+                                                                sourceHost = sourceHost,
                                                             ),
                                                         )
                                                     }
@@ -278,15 +290,23 @@ fun AppNavigation(
                                                 onNavigateToSearch = {
                                                     navController.navigate(GithubStoreGraph.SearchScreen())
                                                 },
-                                                onNavigateToDetails = { repoId ->
+                                                onNavigateToDetails = { repoId, owner, repo, sourceHost ->
                                                     if (isExpanded) {
                                                         listDetailState.select(
-                                                            AdaptiveDetailArgs(repositoryId = repoId),
+                                                            AdaptiveDetailArgs(
+                                                                repositoryId = repoId,
+                                                                owner = owner,
+                                                                repo = repo,
+                                                                sourceHost = sourceHost,
+                                                            ),
                                                         )
                                                     } else {
                                                         navController.navigate(
                                                             GithubStoreGraph.DetailsScreen(
                                                                 repositoryId = repoId,
+                                                                owner = owner,
+                                                                repo = repo,
+                                                                sourceHost = sourceHost,
                                                             ),
                                                         )
                                                     }
@@ -320,9 +340,14 @@ fun AppNavigation(
                                 CategoryListRoot(
                                     category = category,
                                     onNavigateBack = { navController.navigateUp() },
-                                    onNavigateToDetails = { repoId ->
+                                    onNavigateToDetails = { repoId, owner, repo, sourceHost ->
                                         navController.navigate(
-                                            GithubStoreGraph.DetailsScreen(repositoryId = repoId),
+                                            GithubStoreGraph.DetailsScreen(
+                                                repositoryId = repoId,
+                                                owner = owner,
+                                                repo = repo,
+                                                sourceHost = sourceHost,
+                                            ),
                                         )
                                     },
                                 )
@@ -379,12 +404,13 @@ fun AppNavigation(
                                                         )
                                                     }
                                                 },
-                                                onNavigateToDetailsFromLink = { owner, repo ->
+                                                onNavigateToDetailsFromLink = { owner, repo, sourceHost ->
                                                     if (isExpanded) {
                                                         listDetailState.select(
                                                             AdaptiveDetailArgs(
                                                                 owner = owner,
                                                                 repo = repo,
+                                                                sourceHost = sourceHost,
                                                             ),
                                                         )
                                                     } else {
@@ -392,6 +418,7 @@ fun AppNavigation(
                                                             GithubStoreGraph.DetailsScreen(
                                                                 owner = owner,
                                                                 repo = repo,
+                                                                sourceHost = sourceHost,
                                                             ),
                                                         )
                                                     }
@@ -1010,10 +1037,13 @@ fun AppNavigation(
                                     onNavigateBack = {
                                         navController.navigateUp()
                                     },
-                                    onNavigateToDetails = { repoId ->
+                                    onNavigateToDetails = { repoId, owner, repo, sourceHost ->
                                         navController.navigate(
                                             GithubStoreGraph.DetailsScreen(
                                                 repositoryId = repoId,
+                                                owner = owner,
+                                                repo = repo,
+                                                sourceHost = sourceHost,
                                                 isComingFromUpdate = true,
                                             ),
                                         )

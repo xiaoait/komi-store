@@ -147,6 +147,13 @@ class CacheManager(
         cacheDao.delete(key)
     }
 
+    suspend fun invalidateByPrefix(prefix: String) {
+        memoryCacheMutex.withLock {
+            memoryCache.keys.filter { it.startsWith(prefix) }.forEach { memoryCache.remove(it) }
+        }
+        cacheDao.deleteByPrefix(prefix)
+    }
+
     suspend fun clearAll() {
         memoryCacheMutex.withLock { memoryCache.clear() }
         cacheDao.deleteAll()

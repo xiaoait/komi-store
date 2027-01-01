@@ -23,8 +23,12 @@ import zed.rainxch.core.data.dto.ReleaseNetwork
 import zed.rainxch.core.data.mappers.toDomain
 import zed.rainxch.core.data.mappers.toExportedAppOrSkip
 import zed.rainxch.core.data.mappers.toObtainiumApp
+import zed.rainxch.core.data.mappers.toSummary
 import zed.rainxch.core.data.network.BackendApiClient
+import zed.rainxch.core.data.network.GitCodeClientRegistry
 import zed.rainxch.core.data.network.GitHubClientProvider
+import zed.rainxch.core.data.network.GitLabClientRegistry
+import zed.rainxch.core.data.network.GiteeClientRegistry
 import zed.rainxch.core.data.network.executeRequest
 import zed.rainxch.core.data.network.shouldFallbackToGithubOrRethrow
 import zed.rainxch.core.domain.helpers.AppLauncher
@@ -42,6 +46,7 @@ import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.utils.AssetVariant
+import zed.rainxch.core.domain.utils.RepositoryUrlParser
 import zed.rainxch.core.domain.utils.VersionMath
 import kotlin.time.Clock
 import kotlin.time.TimeSource
@@ -55,6 +60,9 @@ class AppsRepositoryImpl(
     private val packageMonitor: PackageMonitor,
     private val tweaksRepository: TweaksRepository,
     private val forgejoClientRegistry: zed.rainxch.core.data.network.ForgejoClientRegistry,
+    private val gitlabClientRegistry: GitLabClientRegistry,
+    private val gitcodeClientRegistry: GitCodeClientRegistry,
+    private val giteeClientRegistry: GiteeClientRegistry,
 ) : AppsRepository {
     private val httpClient: HttpClient get() = clientProvider.client
     private val json = Json { ignoreUnknownKeys = true }
@@ -86,7 +94,26 @@ class AppsRepositoryImpl(
         sourceHost: String?,
     ): GithubRelease? {
         if (sourceHost != null) {
-            return fetchForgejoLatestRelease(sourceHost, owner, repo, includePreReleases)
+            // Route by host like fetchRepoInfo. Sending every non-GitHub
+            // host to the Forgejo client made manual GitLab, AtomGit and
+            // Gitee links miss their latest release.
+            return when {
+                RepositoryUrlParser.isGitLabHost(sourceHost) -> {
+                    fetchGitlabLatestRelease(sourceHost, owner, repo, includePreReleases)
+                }
+
+                RepositoryUrlParser.isGitCodeHost(sourceHost) -> {
+                    fetchGitcodeLatestRelease(owner, repo, includePreReleases)
+                }
+
+                RepositoryUrlParser.isGiteeHost(sourceHost) -> {
+                    fetchGiteeLatestRelease(owner, repo, includePreReleases)
+                }
+
+                else -> {
+                    fetchForgejoLatestRelease(sourceHost, owner, repo, includePreReleases)
+                }
+            }
         }
         val backendStart = TimeSource.Monotonic.markNow()
         val backendResult = backendApiClient.getReleases(owner, repo, perPage = 10)
@@ -159,7 +186,23 @@ class AppsRepositoryImpl(
         sourceHost: String?,
     ): GithubRepoInfo? {
         if (sourceHost != null) {
-            return fetchForgejoRepoInfo(sourceHost, owner, repo)
+            return when {
+                RepositoryUrlParser.isGitLabHost(sourceHost) -> {
+                    fetchGitlabRepoInfo(sourceHost, owner, repo)
+                }
+
+                RepositoryUrlParser.isGitCodeHost(sourceHost) -> {
+                    fetchGitcodeRepoInfo(owner, repo)
+                }
+
+                RepositoryUrlParser.isGiteeHost(sourceHost) -> {
+                    fetchGiteeRepoInfo(owner, repo)
+                }
+
+                else -> {
+                    fetchForgejoRepoInfo(sourceHost, owner, repo)
+                }
+            }
         }
         val backendResult = backendApiClient.getRepo(owner, repo)
         backendResult.fold(
@@ -624,6 +667,18 @@ class AppsRepositoryImpl(
         )
     }
 
+    private fun pickLatestRelease(
+        releases: List<ReleaseNetwork>,
+        includePreReleases: Boolean,
+    ): GithubRelease? =
+        releases
+            .asSequence()
+            .filter { it.draft != true }
+            .map { it.toDomain() }
+            .filter {
+                includePreReleases || !it.isEffectivelyPreRelease()
+            }.maxByOrNull { it.publishedAt }
+
     private suspend fun fetchForgejoLatestRelease(
         host: String,
         owner: String,
@@ -635,17 +690,182 @@ class AppsRepositoryImpl(
             val releases =
                 client.getReleases(owner, repo, perPage = 10).getOrNull()
                     ?: return null
-            releases
-                .asSequence()
-                .filter { it.draft != true }
-                .map { it.toDomain() }
-                .filter {
-                    includePreReleases || !it.isEffectivelyPreRelease()
-                }.maxByOrNull { it.publishedAt }
+            pickLatestRelease(releases, includePreReleases)
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e
         } catch (e: Exception) {
             logger.error("Forgejo latest-release fetch failed for $host/$owner/$repo: ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun fetchGitlabLatestRelease(
+        host: String,
+        owner: String,
+        repo: String,
+        includePreReleases: Boolean,
+    ): GithubRelease? {
+        val client = gitlabClientRegistry.clientFor(host)
+        return try {
+            val releases =
+                client.getReleases("$owner/$repo", perPage = 10).getOrNull()
+                    ?: return null
+            pickLatestRelease(releases, includePreReleases)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("GitLab: latest-release fetch failed for $host/$owner/$repo: ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun fetchGitcodeLatestRelease(
+        owner: String,
+        repo: String,
+        includePreReleases: Boolean,
+    ): GithubRelease? {
+        // Stored sourceHost is canonical gitcode.com even for AtomGit links.
+        val client =
+            gitcodeClientRegistry.clientFor(RepositoryUrlParser.GITCODE_HOST)
+        return try {
+            val releases =
+                client.getReleases(owner, repo, perPage = 10).getOrNull()
+                    ?: return null
+            pickLatestRelease(releases, includePreReleases)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("GitCode: latest-release fetch failed for $owner/$repo: ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun fetchGiteeLatestRelease(
+        owner: String,
+        repo: String,
+        includePreReleases: Boolean,
+    ): GithubRelease? {
+        // Releases stay hidden without a token, so null here can mean the
+        // token is missing rather than the repo having no releases.
+        val client =
+            giteeClientRegistry.clientFor(RepositoryUrlParser.GITEE_HOST)
+        return try {
+            val releases =
+                client.getReleases(owner, repo, perPage = 10).getOrNull()
+                    ?: return null
+            pickLatestRelease(releases, includePreReleases)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Gitee: latest-release fetch failed for $owner/$repo: ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun fetchGitlabRepoInfo(
+        host: String,
+        owner: String,
+        repo: String,
+    ): GithubRepoInfo? {
+        val client = gitlabClientRegistry.clientFor(host)
+        return try {
+            val project = client.getProject("$owner/$repo").getOrNull() ?: return null
+            val latestTag =
+                client
+                    .getReleases("$owner/$repo", perPage = 5)
+                    .getOrNull()
+                    ?.firstOrNull { it.draft != true && it.prerelease != true }
+                    ?.tagName
+            GithubRepoInfo(
+                id =
+                    zed.rainxch.core.domain.utils.RepoIdCodec
+                        .encode(host, project.id),
+                name = project.name,
+                owner = project.pathWithNamespace.substringBeforeLast('/'),
+                ownerAvatarUrl = project.namespace?.avatarUrl ?: project.avatarUrl ?: "",
+                description = project.description,
+                language = null,
+                htmlUrl = project.webUrl,
+                latestReleaseTag = latestTag,
+            )
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("GitLab repo fetch failed for $host/$owner/$repo: ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun fetchGitcodeRepoInfo(
+        owner: String,
+        repo: String,
+    ): GithubRepoInfo? {
+        val client =
+            gitcodeClientRegistry.clientFor(RepositoryUrlParser.GITCODE_HOST)
+        return try {
+            val project = client.getProject(owner, repo).getOrNull() ?: return null
+            val latestTag =
+                client
+                    .getReleases(owner, repo, perPage = 5)
+                    .getOrNull()
+                    ?.firstOrNull { it.draft != true && it.prerelease != true }
+                    ?.tagName
+            GithubRepoInfo(
+                id =
+                    zed.rainxch.core.domain.utils.RepoIdCodec
+                        .encode(
+                            RepositoryUrlParser.GITCODE_HOST,
+                            project.id.toLongOrNull()
+                                ?: zed.rainxch.core.data.mappers
+                                    .stableGitCodeId(project.pathWithNamespace),
+                        ),
+                name = project.pathWithNamespace.substringAfterLast('/'),
+                owner = project.pathWithNamespace.substringBeforeLast('/'),
+                ownerAvatarUrl = project.avatarUrl ?: "",
+                description = project.description,
+                language = project.language,
+                htmlUrl = project.webUrl,
+                latestReleaseTag = latestTag,
+            )
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("GitCode: repo fetch failed for $owner/$repo: ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun fetchGiteeRepoInfo(
+        owner: String,
+        repo: String,
+    ): GithubRepoInfo? {
+        val client =
+            giteeClientRegistry.clientFor(RepositoryUrlParser.GITEE_HOST)
+        return try {
+            val project = client.getProject(owner, repo).getOrNull() ?: return null
+            // Detail lookup is anonymous, but releases stay hidden without
+            // a token, so the latest tag can be missing until one is stored.
+            val latestTag =
+                client
+                    .getReleases(owner, repo, perPage = 5)
+                    .getOrNull()
+                    ?.firstOrNull { it.draft != true && it.prerelease != true }
+                    ?.tagName
+            val summary = project.toSummary(RepositoryUrlParser.GITEE_HOST)
+            GithubRepoInfo(
+                id = summary.id,
+                name = summary.name,
+                owner = summary.owner.login,
+                ownerAvatarUrl = summary.owner.avatarUrl,
+                description = summary.description,
+                language = summary.language,
+                htmlUrl = summary.htmlUrl,
+                latestReleaseTag = latestTag,
+            )
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Gitee: repo fetch failed for $owner/$repo: ${e.message}")
             null
         }
     }

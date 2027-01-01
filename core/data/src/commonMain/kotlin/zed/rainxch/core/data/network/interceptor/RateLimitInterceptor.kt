@@ -6,6 +6,7 @@ import io.ktor.client.plugins.HttpClientPlugin
 import io.ktor.client.statement.HttpReceivePipeline
 import io.ktor.http.Headers
 import io.ktor.util.AttributeKey
+import zed.rainxch.core.data.network.ForgeRateLimitBreaker
 import zed.rainxch.core.domain.model.error.RateLimitException
 import zed.rainxch.core.domain.model.error.RateLimitInfo
 import zed.rainxch.core.domain.repository.RateLimitRepository
@@ -38,16 +39,42 @@ class RateLimitInterceptor(
             scope.receivePipeline.intercept(HttpReceivePipeline.State) {
                 val response = subject
 
+                val isErrorResponse = response.status.value == 403 || response.status.value == 429
+                // GitHub secondary limits answer 403 with Retry-After while
+                // the primary quota still shows remaining calls. That is a
+                // rate limit too, never an empty result.
+                val retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull()
                 parseRateLimitFromHeaders(response.headers)?.let { rateLimitInfo ->
-                    val isErrorResponse = response.status.value == 403 || response.status.value == 429
                     plugin.rateLimitRepository.updateRateLimit(
                         rateLimitInfo = rateLimitInfo,
                         notifyExhausted = isErrorResponse && rateLimitInfo.isExhausted,
                     )
 
-                    if (isErrorResponse && rateLimitInfo.isExhausted) {
+                    if (isErrorResponse && (rateLimitInfo.isExhausted || retryAfterSeconds != null)) {
+                        ForgeRateLimitBreaker.trip(
+                            host = "github.com",
+                            retryAfterSeconds = retryAfterSeconds,
+                            rateLimitResetEpochSeconds = rateLimitInfo.resetTimestamp,
+                        )
+                        Logger.w {
+                            "GitHub: rate limited (${response.status.value}), " +
+                                "remaining=${rateLimitInfo.remaining}, retryAfter=$retryAfterSeconds"
+                        }
                         throw RateLimitException(rateLimitInfo)
                     }
+                }
+                if (isErrorResponse && retryAfterSeconds != null) {
+                    ForgeRateLimitBreaker.trip("github.com", retryAfterSeconds = retryAfterSeconds)
+                    Logger.w { "GitHub: secondary rate limit (${response.status.value}), retryAfter=$retryAfterSeconds" }
+                    throw RateLimitException(
+                        RateLimitInfo(
+                            limit = 0,
+                            remaining = 0,
+                            resetTimestamp =
+                                System.currentTimeMillis() / 1000 + retryAfterSeconds,
+                            resource = "core",
+                        ),
+                    )
                 }
 
                 proceedWith(subject)

@@ -24,6 +24,7 @@ object ProxyManager {
         ProxyScope.entries.associateWith { MutableStateFlow<ProxyConfig>(ProxyConfig.System) }
 
     private val mirror = AtomicReference<MirrorActive?>(null)
+    private val segmentThreads = AtomicReference(0)
     private var mirrorCollectorJob: Job? = null
 
     private val seedMutex = Mutex()
@@ -66,6 +67,9 @@ object ProxyManager {
 
     fun currentMirrorTemplate(): String? = mirror.get()?.template
 
+    // 0 = auto (downloader picks by host), 1..16 = fixed segment threads.
+    fun currentSegmentThreads(): Int = segmentThreads.get()
+
     fun startMirrorCollector(
         repository: MirrorRepository,
         scope: CoroutineScope,
@@ -95,7 +99,7 @@ object ProxyManager {
                             if (cfg == null || template == null) {
                                 null
                             } else {
-                                MirrorActive(template = template, trafficKinds = cfg.trafficKinds)
+                                MirrorActive(template = template, name = cfg.name, trafficKinds = cfg.trafficKinds)
                             }
                         }
                     }
@@ -103,5 +107,8 @@ object ProxyManager {
                     mirror.set(active)
                 }
             }
+        scope.launch {
+            repository.observeSegmentThreads().collect { segmentThreads.set(it) }
+        }
     }
 }

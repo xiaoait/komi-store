@@ -25,6 +25,7 @@ fun GithubDeviceTokenSuccessDto.toDomain() =
         scope = scope,
         refreshToken = refreshToken,
         refreshTokenExpiresIn = refreshTokenExpiresIn,
+        loginMethod = loginMethod,
     )
 
 fun GithubDeviceTokenErrorDto.toDomain() =
@@ -51,6 +52,7 @@ fun GithubDeviceTokenSuccess.toData() =
         scope = scope,
         refreshToken = refreshToken,
         refreshTokenExpiresIn = refreshTokenExpiresIn,
+        loginMethod = loginMethod,
     )
 
 fun GithubDeviceTokenError.toData() =

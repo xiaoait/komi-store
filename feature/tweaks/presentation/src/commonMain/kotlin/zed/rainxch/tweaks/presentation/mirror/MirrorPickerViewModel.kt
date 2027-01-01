@@ -18,7 +18,9 @@ import zed.rainxch.core.data.network.MirrorRewriter
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.mirror.MirrorConfig
 import zed.rainxch.core.domain.model.mirror.MirrorPreference
+import zed.rainxch.core.domain.model.mirror.NetworkKind
 import zed.rainxch.core.domain.model.mirror.fastestReleaseMirror
+import zed.rainxch.core.domain.network.NetworkKindProvider
 import zed.rainxch.core.domain.repository.MirrorRepository
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.mirror_custom_validation_https
@@ -30,6 +32,7 @@ class MirrorPickerViewModel(
     private val mirrorRepository: MirrorRepository,
     private val testHttpClient: HttpClient,
     private val logger: KomiStoreLogger,
+    private val networkKindProvider: NetworkKindProvider? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MirrorPickerState())
     val state = _state.asStateFlow()
@@ -49,6 +52,36 @@ class MirrorPickerViewModel(
                 _state.update {
                     it.copy(mirrors = catalog, preference = pref, measuredLatencies = latencies)
                 }
+            }
+        }
+        viewModelScope.launch {
+            mirrorRepository.observeAutoMode().collect { auto ->
+                _state.update { it.copy(autoMode = auto) }
+            }
+        }
+        viewModelScope.launch {
+            mirrorRepository.observeSpeedRecords().collect { records ->
+                val network = networkKindProvider?.current() ?: NetworkKind.OTHER
+                val speeds =
+                    records
+                        .filter { it.network == network }
+                        .associate { it.mirrorId to it.bytesPerSecond }
+                _state.update { it.copy(speedBytesPerSecond = speeds) }
+            }
+        }
+        viewModelScope.launch {
+            mirrorRepository.observeMaxConcurrentDownloads().collect { count ->
+                _state.update { it.copy(maxConcurrentDownloads = count) }
+            }
+        }
+        viewModelScope.launch {
+            mirrorRepository.observeSegmentThreads().collect { count ->
+                _state.update { it.copy(segmentThreads = count) }
+            }
+        }
+        viewModelScope.launch {
+            mirrorRepository.observeRaceMode().collect { enabled ->
+                _state.update { it.copy(raceMode = enabled) }
             }
         }
         viewModelScope.launch {
@@ -105,6 +138,34 @@ class MirrorPickerViewModel(
                 refresh()
             }
 
+            is MirrorPickerAction.OnAutoModeChanged -> {
+                viewModelScope.launch { mirrorRepository.setAutoMode(action.enabled) }
+            }
+
+            MirrorPickerAction.OnMeasureSpeeds -> {
+                measureSpeeds()
+            }
+
+            MirrorPickerAction.OnCycleMaxConcurrent -> {
+                val next =
+                    if (state.value.maxConcurrentDownloads >= 4) {
+                        1
+                    } else {
+                        state.value.maxConcurrentDownloads + 1
+                    }
+                viewModelScope.launch { mirrorRepository.setMaxConcurrentDownloads(next) }
+            }
+
+            MirrorPickerAction.OnCycleSegmentThreads -> {
+                val steps = listOf(0, 1, 2, 4, 6, 8, 12, 16)
+                val next = steps[(steps.indexOf(state.value.segmentThreads) + 1) % steps.size]
+                viewModelScope.launch { mirrorRepository.setSegmentThreads(next) }
+            }
+
+            is MirrorPickerAction.OnRaceModeChanged -> {
+                viewModelScope.launch { mirrorRepository.setRaceMode(action.enabled) }
+            }
+
             MirrorPickerAction.OnDeployYourOwnClicked -> {
                 viewModelScope.launch {
                     _events.send(MirrorPickerEvent.OpenUrl("https://github.com/hunshcn/gh-proxy"))
@@ -115,6 +176,10 @@ class MirrorPickerViewModel(
 
     private fun selectMirror(mirror: MirrorConfig) {
         viewModelScope.launch {
+            // Mirror: tapping a line is a manual choice, so auto turns off.
+            // Leaving auto on made the radio look selected while downloads
+            // actually used a different line.
+            if (state.value.autoMode) mirrorRepository.setAutoMode(false)
             mirrorRepository.setPreference(preferenceFor(mirror))
         }
     }
@@ -162,12 +227,25 @@ class MirrorPickerViewModel(
         }
     }
 
+    private fun measureSpeeds() {
+        viewModelScope.launch {
+            _state.update { it.copy(isMeasuringSpeeds = true) }
+            val network = networkKindProvider?.current() ?: NetworkKind.OTHER
+            mirrorRepository.measureSpeeds(network)
+            _state.update { it.copy(isMeasuringSpeeds = false) }
+        }
+    }
+
     private fun pickFastest() {
         viewModelScope.launch {
-            _state.update { it.copy(isMeasuringLatencies = true) }
-            val measured = mirrorRepository.measureLatencies().getOrDefault(emptyMap())
-            val fastest = fastestReleaseMirror(state.value.mirrors, measured)
-            _state.update { it.copy(isMeasuringLatencies = false) }
+            _state.update { it.copy(isMeasuringSpeeds = true) }
+            val network = networkKindProvider?.current() ?: NetworkKind.OTHER
+            val measured = mirrorRepository.measureSpeeds(network).getOrDefault(emptyMap())
+            _state.update { it.copy(isMeasuringSpeeds = false) }
+            val fastest =
+                state.value.mirrors
+                    .mapNotNull { mirror -> measured[mirror.id]?.let { mirror to it } }
+                    .maxByOrNull { it.second }
             if (fastest == null) {
                 _events.send(MirrorPickerEvent.NoMirrorResponded)
                 return@launch
@@ -176,7 +254,7 @@ class MirrorPickerViewModel(
             _events.send(
                 MirrorPickerEvent.FastestMirrorChosen(
                     displayName = fastest.first.name,
-                    latencyMs = fastest.second,
+                    speedLabel = formatMbps(fastest.second),
                 ),
             )
         }
@@ -237,4 +315,11 @@ class MirrorPickerViewModel(
             _state.update { it.copy(isRefreshing = false) }
         }
     }
+}
+
+internal fun formatMbps(bytesPerSecond: Long): String {
+    val mbps = bytesPerSecond / 1048576.0
+    val whole = mbps.toInt()
+    val tenth = ((mbps - whole) * 10).toInt()
+    return "$whole.$tenth"
 }

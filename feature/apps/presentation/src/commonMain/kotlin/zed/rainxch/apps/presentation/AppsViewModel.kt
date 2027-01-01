@@ -2161,6 +2161,9 @@ class AppsViewModel(
                 when (val src = parsedRef.source) {
                     zed.rainxch.core.domain.model.repository.RepositorySource.GitHub -> null
                     is zed.rainxch.core.domain.model.repository.RepositorySource.Forgejo -> src.host
+                    is zed.rainxch.core.domain.model.repository.RepositorySource.GitLab -> src.host
+                    is zed.rainxch.core.domain.model.repository.RepositorySource.GitCode -> src.host
+                    is zed.rainxch.core.domain.model.repository.RepositorySource.Gitee -> src.host
                 }
             _state.update {
                 it.copy(

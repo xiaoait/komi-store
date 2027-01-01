@@ -35,7 +35,10 @@ import zed.rainxch.core.data.network.BackendExternalMatchApi
 import zed.rainxch.core.data.network.ExternalMatchApi
 import zed.rainxch.core.data.network.ExternalMatchApiSelector
 import zed.rainxch.core.data.network.ForgejoClientRegistry
+import zed.rainxch.core.data.network.GitCodeClientRegistry
 import zed.rainxch.core.data.network.GitHubClientProvider
+import zed.rainxch.core.data.network.GitLabClientRegistry
+import zed.rainxch.core.data.network.GiteeClientRegistry
 import zed.rainxch.core.data.network.MirrorApiClient
 import zed.rainxch.core.data.network.MockExternalMatchApi
 import zed.rainxch.core.data.network.ProxyManager
@@ -127,6 +130,27 @@ val coreModule =
             )
         }
 
+        single<GitLabClientRegistry> {
+            GitLabClientRegistry(
+                proxyConfigFlow = ProxyManager.configFlow(ProxyScope.DISCOVERY),
+                hostTokenRepository = get(),
+            )
+        }
+
+        single<GitCodeClientRegistry> {
+            GitCodeClientRegistry(
+                proxyConfigFlow = ProxyManager.configFlow(ProxyScope.DISCOVERY),
+                hostTokenRepository = get(),
+            )
+        }
+
+        single<GiteeClientRegistry> {
+            GiteeClientRegistry(
+                proxyConfigFlow = ProxyManager.configFlow(ProxyScope.DISCOVERY),
+                hostTokenRepository = get(),
+            )
+        }
+
         single<CacheRepository> {
             CacheRepositoryImpl(
                 logger = get(),
@@ -144,6 +168,9 @@ val coreModule =
                 clientProvider = get(),
                 backendApiClient = get(),
                 forgejoClientRegistry = get(),
+                gitlabClientRegistry = get(),
+                gitcodeClientRegistry = get(),
+                giteeClientRegistry = get(),
                 packageMonitor = get(),
                 digestVerifier = get(),
             )
@@ -290,6 +317,9 @@ val coreModule =
                 externalMatchApi = get(),
                 backendClient = get(),
                 forgejoClientRegistry = get(),
+                gitlabClientRegistry = get(),
+                gitcodeClientRegistry = get(),
+                giteeClientRegistry = get(),
                 githubClientProvider = get(),
                 tweaksRepository = get(),
                 starredRepository = get(),
@@ -299,6 +329,8 @@ val coreModule =
         single<MultiSourceDownloader> {
             MultiSourceDownloaderImpl(
                 downloader = get(),
+                mirrorRepository = get(),
+                networkKindProvider = get(),
             )
         }
 
@@ -321,6 +353,7 @@ val coreModule =
                 appScope = get(),
                 systemInstallSerializer = get(),
                 tokenStore = get(),
+                mirrorRepository = get(),
             )
         }
 
@@ -362,6 +395,7 @@ val networkModule =
             HostTokenRepositoryImpl(
                 ksafe = get(qualifier = named("tokens")),
                 httpClient = get(qualifier = named("test")),
+                cacheManager = get(),
             )
         }
 

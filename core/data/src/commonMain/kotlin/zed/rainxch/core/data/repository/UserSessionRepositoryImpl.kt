@@ -24,6 +24,7 @@ import zed.rainxch.core.data.dto.UserProfileNetwork
 import zed.rainxch.core.data.mappers.toUserProfile
 import zed.rainxch.core.data.network.executeRequest
 import zed.rainxch.core.domain.logging.KomiStoreLogger
+import zed.rainxch.core.domain.model.account.LoginInfo
 import zed.rainxch.core.domain.model.account.SessionSnapshot
 import zed.rainxch.core.domain.model.account.UserProfile
 import zed.rainxch.core.domain.repository.UserSessionRepository
@@ -54,6 +55,11 @@ class UserSessionRepositoryImpl(
             .map { it != null }
 
     override suspend fun isCurrentlyUserLoggedIn(): Boolean = tokenStore.currentToken() != null
+
+    override fun loginInfo(): Flow<LoginInfo?> =
+        tokenStore.tokenFlow().map { token ->
+            token?.let { LoginInfo(loginMethod = it.loginMethod, scope = it.scope) }
+        }
 
     @Volatile
     private var _lastKnownSession: SessionSnapshot? = null

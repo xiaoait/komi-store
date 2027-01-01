@@ -12,4 +12,8 @@ data class GithubDeviceTokenSuccessDto(
     @SerialName("refresh_token") val refreshToken: String? = null,
     @SerialName("refresh_token_expires_in") val refreshTokenExpiresIn: Long? = null,
     @SerialName("saved_at") val savedAtEpochMillis: Long? = null,
+    // How this token was obtained: "device" / "web" / "pat". Null on
+    // tokens saved by older versions. Shown on the profile page so a
+    // star-permission failure can be traced to the actual sign-in.
+    @SerialName("login_method") val loginMethod: String? = null,
 )

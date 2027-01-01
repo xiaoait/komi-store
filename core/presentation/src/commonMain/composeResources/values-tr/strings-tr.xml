@@ -143,6 +143,8 @@
 
     <string name="retry">Tekrar dene</string>
     <string name="no_description">Açıklama sağlanmadı.</string>
+    <string name="description_translate_button">Çevir</string>
+    <string name="description_show_original">Orijinali göster</string>
     <string name="no_release_notes">Sürüm notu yok</string>
     <string name="report_issue">Sorun bildir</string>
 
@@ -180,8 +182,19 @@
     <string name="license">Lisans</string>
     <string name="license_none">—</string>
     <string name="fetch_more_from_github">GitHub'tan daha fazla getir</string>
+    <string name="fetch_more_from_gitlab">GitLab'tan daha fazla getir</string>
+    <string name="fetch_more_from_gitcode">AtomGit'tan daha fazla getir</string>
+    <string name="fetch_more_from_gitee">Gitee'tan daha fazla getir</string>
     <string name="fetching_from_github">GitHub'tan getiriliyor…</string>
+    <string name="fetching_from_gitlab">GitLab'tan getiriliyor…</string>
+    <string name="fetching_from_gitcode">AtomGit'tan getiriliyor…</string>
+    <string name="fetching_from_gitee">Gitee'tan getiriliyor…</string>
     <string name="no_more_github_results">GitHub'ta başka sonuç yok</string>
+    <string name="no_more_gitlab_results">GitLab'ta başka sonuç yok</string>
+    <string name="no_more_gitcode_results">AtomGit'ta başka sonuç yok</string>
+    <string name="no_more_gitee_results">Gitee'ta başka sonuç yok</string>
+    <string name="gitlab_token_hint">Anonim GitLab araması yalnızca proje adlarıyla eşleşir ve küçük projeleri bulamaz. Tam metin aramayı açmak için Ayarlar → Erişim Belirteçleri bölümüne bir GitLab belirteci ekleyin.</string>
+    <string name="gitee_token_hint">Gitee, sürümleri anonim ziyaretçilerden gizler; bu yüzden arama Gitee projelerini henüz doğrulayamaz. Gitee aramasını ve sürümlerini açmak için Ayarlar → Erişim Belirteçleri bölümüne bir Gitee belirteci ekleyin.</string>
     <string name="explore_error">GitHub'tan getirilemedi. Tekrar deneyin.</string>
 
     <string name="architecture_compatible">Mimari uyumlu</string>
@@ -429,11 +442,11 @@
     <string name="search_language">Dil ara</string>
     <string name="translation_failed">Çeviri başarısız. Lütfen tekrar deneyin.</string>
 
-    <string name="open_github_link">GitHub bağlantısını aç</string>
-    <string name="clipboard_link_detected">Panoda GitHub bağlantısı algılandı</string>
+    <string name="open_github_link">Depo bağlantısını aç</string>
+    <string name="clipboard_link_detected">Panoda depo bağlantısı algılandı</string>
     <string name="detected_links">Algılanan bağlantılar</string>
     <string name="open_in_app">Uygulamada aç</string>
-    <string name="no_github_link_in_clipboard">Panoda GitHub bağlantısı bulunamadı</string>
+    <string name="no_github_link_in_clipboard">Panoda depo bağlantısı bulunamadı</string>
 
     <string name="clear">Temizle</string>
     <string name="show_password">Şifreyi göster</string>
@@ -483,8 +496,8 @@
     <string name="link_app_title">Uygulamayı depoya bağla</string>
     <string name="pick_installed_app">GitHub deposuna bağlamak için yüklü bir uygulama seçin</string>
     <string name="search_apps_hint">Uygulama ara…</string>
-    <string name="enter_repo_url">GitHub depo URL'si</string>
-    <string name="repo_url_hint">github.com/owner/repo</string>
+    <string name="enter_repo_url">Depo URL'si</string>
+    <string name="repo_url_hint">github.com/owner/repo veya gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="validating_repo">Doğrulanıyor…</string>
     <string name="link_and_track">Bağla ve takip et</string>
     <string name="checking_release">Son sürüm kontrol ediliyor…</string>
@@ -499,7 +512,7 @@
     <string name="include_pre_releases_description">Yeni takip edilen uygulamalar varsayılan olarak beta sürümleri içerir. Önceden takip edilen uygulamalar kendi ayarını korur (uygulamanın Ayrıntılar ekranından değiştirin).</string>
     <string name="confirm_uninstall_title">Uygulama kaldırılsın mı?</string>
     <string name="confirm_uninstall_message">%1$s uygulamasını kaldırmak istediğinizden emin misiniz? Bu işlem geri alınamaz ve uygulama verileri kaybolabilir.</string>
-    <string name="invalid_github_url">Geçersiz GitHub URL'si. Biçim: github.com/owner/repo</string>
+    <string name="invalid_github_url">Geçersiz depo URL'si. Biçim: github.com/owner/repo veya gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="repo_not_found">Depo bulunamadı: %1$s/%2$s</string>
     <string name="rate_limit_try_again">GitHub API istek sınırı aşıldı. Daha sonra tekrar deneyin.</string>
     <string name="failed_to_link">Bağlama başarısız: %1$s</string>
@@ -640,7 +653,7 @@
     <string name="installer_category_play_store">Play Store</string>
     <string name="installer_category_system_update">Sistem güncellemesi</string>
     <string name="link_smart_search_title">Eşleşen depoyu bul</string>
-    <string name="link_smart_search_searching">GitHub'da eşleşme aranıyor…</string>
+    <string name="link_smart_search_searching">Eşleşme aranıyor…</string>
     <string name="link_smart_search_no_matches">Otomatik eşleşme bulunamadı.</string>
     <string name="link_smart_search_failed">Eşleşmeler aranamadı.</string>
     <string name="link_smart_search_enter_manually">URL'yi elle gir</string>
@@ -690,6 +703,9 @@
     <string name="external_import_overflow_more">Daha fazla seçenek</string>
     <string name="external_import_overflow_skip_remaining">Kalanları atla</string>
     <string name="external_import_progress_scanning">Uygulamalarınız taranıyor…</string>
+    <string name="external_import_progress_checked_count">%2$d uygulamadan %1$d tanesi denetlendi</string>
+    <string name="tweaks_sources_include_store_apps_title">Taramaya mağazadan yüklenen uygulamaları dahil et</string>
+    <string name="tweaks_sources_include_store_apps_body">Play, Aurora, Galaxy ve üretici mağazalarından yüklenen uygulamaları da tara. Güncelleme hatırlatıcıları mağazanınkilerle yinelenebilir.</string>
     <string name="external_import_progress_auto_importing">Eşleşmeler içe aktarılıyor…</string>
     <string name="external_import_progress_working">İşleniyor…</string>
     <plurals name="external_import_progress_subtitle_count">
@@ -852,7 +868,7 @@
     <string name="mirror_status_ok">%1$dms</string>
     <string name="mirror_status_degraded">%1$dms</string>
     <string name="mirror_status_down">(kapalı)</string>
-    <string name="mirror_status_unknown">?</string>
+    <string name="mirror_status_unknown">Not measured yet</string>
     <string name="mirror_custom_label">Özel ayna…</string>
     <string name="mirror_custom_dialog_title">Özel ayna</string>
     <string name="mirror_custom_dialog_hint">https://ayaniniz.ornek/{url}</string>
@@ -1300,7 +1316,7 @@
     <string name="tweaks_privacy_clear_viewed_dialog_confirm">Temizle</string>
     <string name="tweaks_privacy_clear_viewed_dialog_title">Görüntüleme geçmişi temizlensin mi?</string>
     <string name="tweaks_privacy_clear_viewed_title">Görüntüleme geçmişini temizle</string>
-    <string name="tweaks_privacy_clipboard_body">github.com veya codeberg.org bağlantısı kopyaladığınızda, açmanız için size soracağız.</string>
+    <string name="tweaks_privacy_clipboard_body">GitHub, GitLab, AtomGit, Gitee, Codeberg veya Forgejo depo bağlantısı kopyaladığınızda, açmanız için size soracağız.</string>
     <string name="tweaks_privacy_clipboard_title">Panodaki repo bağlantılarını algıla</string>
     <string name="tweaks_privacy_hidden_repos_body">Akışlardan ve aramadan sessize aldığınız repolar.</string>
     <string name="tweaks_privacy_hidden_repos_title">Gizli depolar</string>
@@ -1428,6 +1444,12 @@
     <string name="star_added">Yıldızlandı</string>
     <string name="star_removed">Yıldız kaldırıldı</string>
     <string name="star_sign_in_required">Repoları yıldızlamak için giriş yapın.</string>
+    <string name="star_failed_auth">Yıldız başarısız: oturum süresi doldu. GitHub'a tekrar giriş yapıp deneyin.</string>
+    <string name="star_failed_permission">Yıldız başarısız: belirtecinizin yıldız izni yok. İzinleri kontrol edin veya tekrar giriş yapın.</string>
+    <string name="star_failed_rate_limited">Yıldız başarısız: GitHub istek sınırına ulaşıldı. Daha sonra deneyin.</string>
+    <string name="star_failed_not_found">Yıldız başarısız: depo bulunamadı veya geçerli belirtecin erişimi yok. Belirteç izinlerini kontrol edin veya tekrar giriş yapın.</string>
+    <string name="star_failed_server">Yıldız başarısız: GitHub sunucu hatası. Daha sonra deneyin.</string>
+    <string name="star_failed_network">Yıldız başarısız: ağ hatası. Bağlantıyı kontrol edip tekrar deneyin.</string>
 
     <!-- Repo interactions: comments -->
     <string name="repo_pages_comment_hint">Yorum ekle…</string>
@@ -1484,6 +1506,12 @@
     <string name="feed_category_tools">Araçlar</string>
     <string name="feed_cd_profile">Profil</string>
     <string name="feed_cd_search">Ara</string>
+    <string name="feed_cd_shuffle">Karıştır</string>
+    <string name="migrate_export">Taşıma verilerini dışa aktar</string>
+    <string name="migrate_import">Taşıma verilerini içe aktar</string>
+    <string name="migrate_export_done">Taşıma verileri dışa aktarıldı</string>
+    <string name="migrate_import_restarting">İçe aktarma tamamlandı, yeniden başlatılıyor</string>
+    <string name="migrate_failed">Taşıma başarısız</string>
     <string name="feed_empty_reset">Filtreleri sıfırla</string>
     <string name="feed_empty_subtitle">Henüz %2$s için %1$s uygulama yok.</string>
     <string name="feed_empty_title">Burada henüz bir şey yok</string>
@@ -1531,4 +1559,53 @@
     <string name="tweaks_diagnostics_share_action">Paylaş</string>
     <string name="tweaks_diagnostics_warning">Günlükler bu cihazda kalır ve uygulama verileri içerebilir. Hiçbir şey otomatik olarak yüklenmez.</string>
     <string name="tweaks_diagnostics_share_error">Tanılama günlükleri hazırlanamadı</string>
+    <string name="releases_rate_limited">Sürüm istekleri sınırlandı</string>
+    <string name="releases_rate_limited_description">Bu platform şu anda sürüm isteklerini sınırlıyor. Birkaç dakika sonra tekrar deneyin.</string>
+    <string name="releases_rate_limited_token_hint">Bu platform anonim sürüm isteklerini sınırlıyor. Kendi kotanızı kullanmak için Ayarlar bölümünden bu platform için bir belirteç ekleyin veya daha sonra tekrar deneyin.</string>
+    <string name="releases_auth_failed">Belirteç reddedildi</string>
+    <string name="releases_auth_failed_description">Bu platform kayıtlı belirteci reddetti. Ayarlarda belirteci ve kullanıcı ile proje okuma izinlerini kontrol edin.</string>
+    <string name="releases_not_found">Depo bulunamadı</string>
+    <string name="releases_not_found_description">Bu platform bu depoyu veya sürümlerini bulamadı. Yeniden adlandırılmış veya silinmiş olabilir.</string>
+    <string name="releases_rate_limited_retry">%1$d saniye sonra tekrar deneyin.</string>
+    <string name="search_rate_limited">Bu platform şu anda arama isteklerini sınırlıyor. Birkaç dakika sonra tekrar deneyin.</string>
+    <string name="platform_section_other">Diğer</string>
+    <string name="mirror_auto_mode">Auto line selection</string>
+    <string name="mirror_auto_mode_sub">Measure real download speed, use the fastest line, switch when stalled. Off restores manual choice.</string>
+    <string name="mirror_speed_value">%1$s MB/s</string>
+    <string name="mirror_measure_speed">Measure download speed</string>
+    <string name="mirror_max_concurrent">Downloads at once</string>
+    <string name="mirror_max_concurrent_sub">%1$d at a time, tap to change</string>
+    <string name="mirror_fastest_chosen_speed">Switched to %1$s (%2$s MB/s).</string>
+    <string name="download_speed_eta">%1$s/s · %2$s left</string>
+    <string name="mirror_not_measured">Not measured yet</string>
+    <string name="mirror_unavailable">Unavailable</string>
+    <string name="mirror_auto_current">Auto currently uses %1$s. Tapping a line below turns auto off and uses that line.</string>
+    <string name="download_eta_calculating">hesaplanıyor</string>
+    <string name="mirror_segment_threads">Segment threads</string>
+    <string name="mirror_segment_threads_auto">Auto (4 direct, 2 via mirror), tap to change</string>
+    <string name="mirror_segment_threads_sub">%1$d threads, tap to change</string>
+    <string name="mirror_race_mode">Race lines before download</string>
+    <string name="mirror_race_mode_sub">Small test download on each line first, then use the fastest</string>
+    <string name="external_import_batch_confirm_menu">Confirm clear matches</string>
+    <string name="external_import_batch_confirm_title">Confirm matches</string>
+    <string name="external_import_batch_confirm_body">Link %1$d apps whose top match is confident and clearly ahead? The rest stay for review.</string>
+    <string name="external_import_batch_confirm_action">Link %1$d</string>
+    <string name="external_import_blacklist_menu">Rejected matches</string>
+    <string name="external_import_blacklist_title">Rejected matches</string>
+    <string name="external_import_blacklist_empty">No rejected matches.</string>
+    <string name="external_import_blacklist_restore">Restore</string>
+    <string name="external_import_not_this_repo">Not this repo</string>
+    <string name="external_import_conflict_note">%1$s already linked to another app. Check before linking.</string>
+    <string name="external_import_cancel">Cancel</string>
+    <string name="details_wait_all_title">Wait for full details page</string>
+    <string name="details_wait_all_description">Show the details page only after releases, stats and README have all loaded</string>
+    <string name="dock_glass_title">Liquid glass dock</string>
+    <string name="dock_glass_description">Bottom dock style, applies immediately</string>
+    <string name="dock_glass_off">Original</string>
+    <string name="dock_glass_capsule">Floating capsule</string>
+    <string name="dock_glass_full_width">Full-width frosted</string>
+    <string name="dock_glass_slider">Liquid slider</string>
+    <string name="dock_glass_outline">Minimal outline</string>
+    <string name="dock_glass_transparency">Transparency</string>
+    <string name="dock_glass_blur">Blur</string>
 </resources>

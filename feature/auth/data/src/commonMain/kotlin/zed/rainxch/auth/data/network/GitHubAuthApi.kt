@@ -316,7 +316,7 @@ class GitHubAuthApi(
             val status = res.status
             when {
                 status.isSuccessLike() -> {
-                    PatValidation.Valid
+                    PatValidation.Valid(scopes = res.headers["X-OAuth-Scopes"])
                 }
 
                 status == HttpStatusCode.Unauthorized -> {
@@ -339,6 +339,25 @@ class GitHubAuthApi(
             throw e
         } catch (e: Exception) {
             PatValidation.Unreachable(e.message ?: "network error")
+        }
+
+    // Real scopes of an already-issued token, from the X-OAuth-Scopes
+    // response header. Used when the token response itself carried no
+    // scope (backend device poll / web handoff), so what gets saved and
+    // shown is what GitHub actually granted, not what was requested.
+    suspend fun fetchTokenScopes(token: String): String? =
+        try {
+            val res =
+                validationHttp.get("https://api.github.com/user") {
+                    accept(ContentType.Application.Json)
+                    header(HttpHeaders.Authorization, "Bearer $token")
+                    header(HttpHeaders.UserAgent, "GithubStore/1.0 (scope-probe)")
+                }
+            if (res.status.isSuccessLike()) res.headers["X-OAuth-Scopes"] else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
 
     private fun HttpStatusCode.isSuccessLike(): Boolean = this in HttpStatusCode.OK..HttpStatusCode.MultipleChoices

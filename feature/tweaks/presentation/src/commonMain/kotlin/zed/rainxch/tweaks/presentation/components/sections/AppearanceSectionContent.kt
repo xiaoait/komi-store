@@ -1,13 +1,19 @@
 package zed.rainxch.tweaks.presentation.components.sections
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.isDesktop
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.ContentWidth
+import zed.rainxch.core.domain.model.appearance.DockGlassStyle
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
 import zed.rainxch.core.domain.repository.SYSTEM_DEFAULT_DISPLAY_MODE_ID
+import zed.rainxch.core.presentation.components.bars.DockGlassPreview
+import zed.rainxch.core.presentation.components.inputs.KomiSlider
 import zed.rainxch.core.presentation.components.inputs.KomiSwitch
 import zed.rainxch.core.presentation.components.overlays.KomiDropdown
 import zed.rainxch.core.presentation.components.overlays.KomiMenuItem
@@ -176,6 +182,68 @@ fun appearanceSectionContent(
                         trailing = { SettingsValuePill(value = selectedDisplayMode.label, onClick = onClick) },
                     )
                 },
+            )
+        }
+
+        SettingsRow(
+            title = stringResource(Res.string.details_wait_all_title),
+            subtitle = stringResource(Res.string.details_wait_all_description),
+            trailing = {
+                KomiSwitch(
+                    checked = state.isDetailsWaitAllEnabled,
+                    onCheckedChange = { onAction(TweaksAction.OnDetailsWaitAllToggled(it)) },
+                )
+            },
+        )
+
+        val dockGlassEntries =
+            persistentListOf(
+                KomiMenuItem(id = DockGlassStyle.OFF.name, label = stringResource(Res.string.dock_glass_off)),
+                KomiMenuItem(id = DockGlassStyle.CAPSULE.name, label = stringResource(Res.string.dock_glass_capsule)),
+                KomiMenuItem(id = DockGlassStyle.FULL_WIDTH.name, label = stringResource(Res.string.dock_glass_full_width)),
+                KomiMenuItem(id = DockGlassStyle.SLIDER.name, label = stringResource(Res.string.dock_glass_slider)),
+                KomiMenuItem(id = DockGlassStyle.OUTLINE.name, label = stringResource(Res.string.dock_glass_outline)),
+            )
+        val selectedDockGlass =
+            dockGlassEntries.firstOrNull { it.id == state.dockGlass.style.name } ?: dockGlassEntries.first()
+        KomiDropdown(
+            entries = dockGlassEntries,
+            onSelect = { item -> onAction(TweaksAction.OnDockGlassStyleSelected(DockGlassStyle.fromName(item.id))) },
+            value = selectedDockGlass.id,
+            trigger = { onClick ->
+                SettingsRow(
+                    title = stringResource(Res.string.dock_glass_title),
+                    subtitle = stringResource(Res.string.dock_glass_description),
+                    onClick = onClick,
+                    trailing = { SettingsValuePill(value = selectedDockGlass.label, onClick = onClick) },
+                )
+            },
+        )
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            DockGlassPreview(settings = state.dockGlass)
+            SettingsRow(
+                title = stringResource(Res.string.dock_glass_transparency),
+                subtitle = "${(state.dockGlass.transparency * 100).roundToInt()}%",
+            )
+            KomiSlider(
+                value = state.dockGlass.transparency,
+                onValueChange = { onAction(TweaksAction.OnDockGlassTransparencyChanged(it, persist = false)) },
+                onValueChangeFinished = {
+                    onAction(TweaksAction.OnDockGlassTransparencyChanged(state.dockGlass.transparency, persist = true))
+                },
+                enabled = state.dockGlass.style != DockGlassStyle.OFF,
+            )
+            SettingsRow(
+                title = stringResource(Res.string.dock_glass_blur),
+                subtitle = "${(state.dockGlass.blur * 100).roundToInt()}%",
+            )
+            KomiSlider(
+                value = state.dockGlass.blur,
+                onValueChange = { onAction(TweaksAction.OnDockGlassBlurChanged(it, persist = false)) },
+                onValueChangeFinished = {
+                    onAction(TweaksAction.OnDockGlassBlurChanged(state.dockGlass.blur, persist = true))
+                },
+                enabled = state.dockGlass.style != DockGlassStyle.OFF,
             )
         }
 

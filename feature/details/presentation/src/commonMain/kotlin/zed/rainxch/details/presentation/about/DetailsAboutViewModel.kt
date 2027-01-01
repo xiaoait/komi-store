@@ -40,7 +40,10 @@ class DetailsAboutViewModel(
         load()
     }
 
-    fun translate(targetLanguageCode: String) {
+    fun translate(
+        targetLanguageCode: String,
+        skipSameLanguage: Boolean = false,
+    ) {
         val markdown = _state.value.readmeMarkdown
         if (markdown.isBlank()) return
         val displayName = SupportedLanguages.all.firstOrNull { it.code == targetLanguageCode }?.displayName
@@ -57,7 +60,7 @@ class DetailsAboutViewModel(
         }
         viewModelScope.launch {
             runCatching {
-                translationRepository.translate(markdown, targetLanguageCode)
+                translationRepository.translate(markdown, targetLanguageCode, skipSameLanguage = skipSameLanguage)
             }.onSuccess { result ->
                 _state.update {
                     it.copy(

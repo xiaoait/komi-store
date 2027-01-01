@@ -44,4 +44,10 @@ sealed interface TweaksEvent {
     data object OnAppLanguageChangeRequiresRestart : TweaksEvent
 
     data object OnDiagnosticsShareFailed : TweaksEvent
+
+    data object OnMigrateExportDone : TweaksEvent
+
+    data object OnMigrateImportRestarting : TweaksEvent
+
+    data object OnMigrateFailed : TweaksEvent
 }

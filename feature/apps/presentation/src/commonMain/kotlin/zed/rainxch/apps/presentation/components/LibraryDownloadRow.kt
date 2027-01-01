@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.apps.presentation.isVersionDowngrade
+import zed.rainxch.core.domain.model.mirror.formatEtaSeconds
 import zed.rainxch.core.domain.system.DownloadStage
 import zed.rainxch.core.domain.system.OrchestratedDownload
 import zed.rainxch.core.presentation.components.buttons.KomiButton
@@ -22,7 +23,9 @@ import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.apps_version_update
 import zed.rainxch.githubstore.core.presentation.res.delete_task
 import zed.rainxch.githubstore.core.presentation.res.dismiss
+import zed.rainxch.githubstore.core.presentation.res.download_eta_calculating
 import zed.rainxch.githubstore.core.presentation.res.download_failed
+import zed.rainxch.githubstore.core.presentation.res.download_speed_eta
 import zed.rainxch.githubstore.core.presentation.res.downloading
 import zed.rainxch.githubstore.core.presentation.res.error_with_message
 import zed.rainxch.githubstore.core.presentation.res.install
@@ -116,13 +119,26 @@ private fun OrchestratedDownload.versionText(installedVersion: String?): String 
         stringResource(Res.string.apps_version_update, installedVersion, releaseTag)
     }
 
+@Composable
 private fun OrchestratedDownload.sizeLabel(): String {
     val total = totalBytes ?: assetSize.takeIf { it > 0L }
-    return if (total != null) {
-        "${formatFileSize(bytesDownloaded)} / ${formatFileSize(total)}"
-    } else {
-        formatFileSize(bytesDownloaded)
-    }
+    val base =
+        if (total != null) {
+            "${formatFileSize(bytesDownloaded)} / ${formatFileSize(total)}"
+        } else {
+            formatFileSize(bytesDownloaded)
+        }
+    val withLine = lineName?.let { "$base · $it" } ?: base
+    if (speedBytesPerSecond <= 0) return withLine
+    val eta =
+        etaSeconds?.let { formatEtaSeconds(it) }
+            ?: stringResource(Res.string.download_eta_calculating)
+    return withLine + " · " +
+        stringResource(
+            Res.string.download_speed_eta,
+            formatFileSize(speedBytesPerSecond),
+            eta,
+        )
 }
 
 private fun OrchestratedDownload.progress(): LibraryProgress? =

@@ -141,6 +141,7 @@ fun App(
             navController = navController,
             isScrollbarEnabled = mainState.isScrollbarEnabled,
             contentWidth = mainState.contentWidth,
+            dockGlass = mainState.dockGlass,
         )
 
         if (mainState.showRateLimitDialog && mainState.rateLimitInfo != null && !onAuthScreen) {

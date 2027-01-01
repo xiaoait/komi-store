@@ -135,8 +135,19 @@
     <string name="license">許可證</string>
     <string name="license_none">—</string>
     <string name="fetch_more_from_github">從 GitHub 獲取更多</string>
+    <string name="fetch_more_from_gitlab">從 GitLab 獲取更多</string>
+    <string name="fetch_more_from_gitcode">從 AtomGit 獲取更多</string>
+    <string name="fetch_more_from_gitee">從 Gitee 獲取更多</string>
     <string name="fetching_from_github">正在從 GitHub 獲取…</string>
+    <string name="fetching_from_gitlab">正在從 GitLab 獲取…</string>
+    <string name="fetching_from_gitcode">正在從 AtomGit 獲取…</string>
+    <string name="fetching_from_gitee">正在從 Gitee 獲取…</string>
     <string name="no_more_github_results">GitHub 上沒有更多結果</string>
+    <string name="no_more_gitlab_results">GitLab 上沒有更多結果</string>
+    <string name="no_more_gitcode_results">AtomGit 上沒有更多結果</string>
+    <string name="no_more_gitee_results">Gitee 上沒有更多結果</string>
+    <string name="gitlab_token_hint">GitLab 匿名搜尋只能按名稱子字串比對，找不到小眾專案。去「設定 → Access Tokens → GitLab」貼上一個 token，即可用全文搜尋。</string>
+    <string name="gitee_token_hint">Gitee 對匿名訪客隱藏發布（Releases），搜尋還無法驗證 Gitee 專案。去「設定 → Access Tokens → Gitee」貼上一個 token，即可搜尋 Gitee 並查看發布。</string>
     <string name="explore_error">從 GitHub 獲取失敗，請重試。</string>
 
     <string name="architecture_compatible">架構相容</string>
@@ -302,6 +313,8 @@
 
     <!-- Errors & states -->
     <string name="no_description">暫無描述。</string>
+    <string name="description_translate_button">翻譯</string>
+    <string name="description_show_original">顯示原文</string>
     <string name="no_release_notes">暫無發行說明。</string>
 
     <!-- Install status -->
@@ -399,11 +412,11 @@
     <string name="search_language">搜尋語言</string>
     <string name="translation_failed">翻譯失敗，請重試。</string>
 
-    <string name="open_github_link">開啟 GitHub 連結</string>
-    <string name="clipboard_link_detected">在剪貼簿中檢測到 GitHub 連結</string>
+    <string name="open_github_link">開啟倉庫連結</string>
+    <string name="clipboard_link_detected">在剪貼簿中檢測到倉庫連結</string>
     <string name="detected_links">檢測到的連結</string>
     <string name="open_in_app">在應用中開啟</string>
-    <string name="no_github_link_in_clipboard">剪貼簿中未找到 GitHub 連結</string>
+    <string name="no_github_link_in_clipboard">剪貼簿中未找到倉庫連結</string>
 
     <string name="clear">清除</string>
     <string name="show_password">顯示密碼</string>
@@ -450,8 +463,8 @@
     <string name="link_app_title">將應用連結到倉庫</string>
     <string name="pick_installed_app">選擇一個已安裝的應用以連結到GitHub倉庫</string>
     <string name="search_apps_hint">搜尋應用…</string>
-    <string name="enter_repo_url">GitHub倉庫URL</string>
-    <string name="repo_url_hint">github.com/owner/repo</string>
+    <string name="enter_repo_url">倉庫 URL</string>
+    <string name="repo_url_hint">github.com/owner/repo 或 gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="validating_repo">驗證中…</string>
     <string name="link_and_track">連結並追蹤</string>
     <string name="checking_release">檢查最新版本…</string>
@@ -466,7 +479,7 @@
     <string name="include_pre_releases_description">新追蹤的應用預設包含測試版。已追蹤的應用保留各自設定（在應用詳情頁切換）。</string>
     <string name="confirm_uninstall_title">解除安裝應用？</string>
     <string name="confirm_uninstall_message">確定要解除安裝%1$s嗎？此操作無法撤銷，應用資料可能會丟失。</string>
-    <string name="invalid_github_url">無效的GitHub URL。請使用格式：github.com/owner/repo</string>
+    <string name="invalid_github_url">無效的倉庫 URL。請使用格式：github.com/owner/repo 或 gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="repo_not_found">未找到倉庫：%1$s/%2$s</string>
     <string name="rate_limit_try_again">GitHub API請求限制已超出。請稍後重試。</string>
     <string name="failed_to_link">連結失敗：%1$s</string>
@@ -605,7 +618,7 @@
     <string name="installer_category_play_store">Play 商店</string>
     <string name="installer_category_system_update">系統更新</string>
     <string name="link_smart_search_title">查詢匹配倉庫</string>
-    <string name="link_smart_search_searching">正在 GitHub 上查詢匹配…</string>
+    <string name="link_smart_search_searching">正在查詢匹配…</string>
     <string name="link_smart_search_no_matches">未找到自動匹配。</string>
     <string name="link_smart_search_failed">無法搜尋匹配項。</string>
     <string name="link_smart_search_enter_manually">手動輸入 URL</string>
@@ -656,6 +669,9 @@
     <string name="external_import_overflow_more">更多選項</string>
     <string name="external_import_overflow_skip_remaining">跳過剩餘</string>
     <string name="external_import_progress_scanning">正在掃描您的應用…</string>
+    <string name="external_import_progress_checked_count">已檢查 %1$d / %2$d 個應用</string>
+    <string name="tweaks_sources_include_store_apps_title">掃描包含商店安裝的應用</string>
+    <string name="tweaks_sources_include_store_apps_body">同時掃描應用商店（Play、Aurora、Galaxy 和廠商商店）安裝的應用，更新提醒可能與商店重複。</string>
     <string name="external_import_progress_auto_importing">正在匯入匹配項…</string>
     <string name="external_import_progress_working">處理中…</string>
     <!-- Chinese uses "other" only -->
@@ -813,7 +829,7 @@
     <string name="mirror_status_ok">%1$dms</string>
     <string name="mirror_status_degraded">%1$dms</string>
     <string name="mirror_status_down">(不可用)</string>
-    <string name="mirror_status_unknown">?</string>
+    <string name="mirror_status_unknown">未測速</string>
     <string name="mirror_custom_label">自定義鏡像…</string>
     <string name="mirror_custom_dialog_title">自定義鏡像</string>
     <string name="mirror_custom_dialog_hint">https://your-mirror.example/{url}</string>
@@ -1257,7 +1273,7 @@
     <string name="tweaks_privacy_clear_viewed_dialog_confirm">清除</string>
     <string name="tweaks_privacy_clear_viewed_dialog_title">清除瀏覽記錄？</string>
     <string name="tweaks_privacy_clear_viewed_title">清除瀏覽記錄</string>
-    <string name="tweaks_privacy_clipboard_body">當你複製 github.com 或 codeberg.org 連結時，我們會提示你開啟。</string>
+    <string name="tweaks_privacy_clipboard_body">當你複製 GitHub、GitLab、AtomGit、Gitee、Codeberg 或 Forgejo 倉庫連結時，我們會提示你開啟。</string>
     <string name="tweaks_privacy_clipboard_title">檢測剪貼簿中的倉庫連結</string>
     <string name="tweaks_privacy_hidden_repos_body">你選擇從資訊流和搜尋中排除的倉庫。</string>
     <string name="tweaks_privacy_hidden_repos_title">已隱藏的倉庫</string>
@@ -1289,6 +1305,14 @@
     <string name="profile_section_library">媒體庫</string>
     <string name="profile_section_updates">更新</string>
     <string name="profile_section_account">賬戶</string>
+    <string name="profile_login_method">登入方式：%1$s</string>
+    <string name="profile_login_method_device">裝置碼登入</string>
+    <string name="profile_login_method_web">網頁登入</string>
+    <string name="profile_login_method_pat">個人存取權杖（PAT）</string>
+    <string name="profile_login_method_unknown">未記錄（舊版登入的）</string>
+    <string name="profile_login_scope">已授權權限範圍（scope）：%1$s</string>
+    <string name="profile_login_scope_unknown">已授權權限範圍（scope）：未記錄，重新登入後會記錄。</string>
+    <string name="profile_login_scope_no_star">這個權限範圍不能加星標。請到 GitHub 設定 → Applications → Authorized OAuth Apps 裡撤銷本應用的授權，再用裝置碼重新登入。</string>
     <string name="appearance_section_mode">模式</string>
     <string name="appearance_section_display">顯示</string>
     <string name="tweaks_accent_crimson">緋紅</string>
@@ -1388,6 +1412,12 @@
     <string name="star_added">已加星</string>
     <string name="star_removed">已取消加星</string>
     <string name="star_sign_in_required">登入後即可為倉庫加星。</string>
+    <string name="star_failed_auth">加星標失敗：登入已失效，請重新登入 GitHub 後再試。</string>
+    <string name="star_failed_permission">加星標失敗：目前權杖沒有加星標權限。可在個人資料頁看登入方式和權限範圍；若範圍裡沒有 repo，請到 GitHub 設定 → Applications → Authorized OAuth Apps 撤銷本應用授權，再用裝置碼重新登入。</string>
+    <string name="star_failed_rate_limited">加星標失敗：GitHub 請求限流，請稍後再試。</string>
+    <string name="star_failed_not_found">加星標失敗：儲存庫不存在或目前權杖無權存取，請檢查權杖權限或重新登入。</string>
+    <string name="star_failed_server">加星標失敗：GitHub 伺服器錯誤，請稍後再試。</string>
+    <string name="star_failed_network">加星標失敗：網路錯誤，請檢查連線後重試。</string>
 
     <!-- Repo interactions: comments -->
     <string name="repo_pages_comment_hint">新增評論…</string>
@@ -1443,6 +1473,12 @@
     <string name="feed_category_tools">工具</string>
     <string name="feed_cd_profile">個人資料</string>
     <string name="feed_cd_search">搜尋</string>
+    <string name="feed_cd_shuffle">隨機換一批</string>
+    <string name="migrate_export">匯出遷移資料</string>
+    <string name="migrate_import">匯入遷移資料</string>
+    <string name="migrate_export_done">遷移資料已匯出</string>
+    <string name="migrate_import_restarting">匯入完成，正在重新啟動</string>
+    <string name="migrate_failed">遷移失敗</string>
     <string name="feed_empty_reset">重置篩選器</string>
     <string name="feed_empty_subtitle">暫無適用於 %2$s 的 %1$s 應用。</string>
     <string name="feed_empty_title">這裡還空空如也</string>
@@ -1490,4 +1526,53 @@
     <string name="tweaks_diagnostics_share_action">分享</string>
     <string name="tweaks_diagnostics_warning">記錄只保留在這部裝置上，可能包含應用程式資料。不會自動上傳任何內容。</string>
     <string name="tweaks_diagnostics_share_error">無法準備診斷記錄</string>
+    <string name="releases_rate_limited">發版請求被限流</string>
+    <string name="releases_rate_limited_description">該平台正在限制發版請求，請過幾分鐘再試。</string>
+    <string name="releases_rate_limited_token_hint">該平台正在限制匿名發版請求。在設定裡為該平台新增權杖可使用自己的額度，或稍後再試。</string>
+    <string name="releases_auth_failed">權杖被拒絕</string>
+    <string name="releases_auth_failed_description">該平台拒絕了已儲存的權杖。請在設定中檢查權杖，並確認它有使用者唯讀和專案唯讀權限。</string>
+    <string name="releases_not_found">找不到儲存庫</string>
+    <string name="releases_not_found_description">該平台找不到這個儲存庫或它的發行版本，可能已改名或被刪除。</string>
+    <string name="releases_rate_limited_retry">%1$d 秒後重試。</string>
+    <string name="search_rate_limited">該平台正在限制搜尋請求，請過幾分鐘再試。</string>
+    <string name="platform_section_other">其他</string>
+    <string name="mirror_auto_mode">自動選線</string>
+    <string name="mirror_auto_mode_sub">真測下載速度，用最快的線，卡住自動切線。關掉恢復自己選。</string>
+    <string name="mirror_speed_value">%1$s MB/s</string>
+    <string name="mirror_measure_speed">测下载速度</string>
+    <string name="mirror_max_concurrent">同时下载</string>
+    <string name="mirror_max_concurrent_sub">同时 %1$d 个，点按切换</string>
+    <string name="mirror_fastest_chosen_speed">已切到 %1$s（%2$s MB/s）。</string>
+    <string name="download_speed_eta">%1$s/s · 还剩 %2$s</string>
+    <string name="mirror_not_measured">未測速</string>
+    <string name="mirror_unavailable">不可用</string>
+    <string name="mirror_auto_current">目前自動用線：%1$s。點下面任意一條會關掉自動、改用那條。</string>
+    <string name="download_eta_calculating">計算中</string>
+    <string name="mirror_segment_threads">Segment threads</string>
+    <string name="mirror_segment_threads_auto">Auto (4 direct, 2 via mirror), tap to change</string>
+    <string name="mirror_segment_threads_sub">%1$d threads, tap to change</string>
+    <string name="mirror_race_mode">Race lines before download</string>
+    <string name="mirror_race_mode_sub">Small test download on each line first, then use the fastest</string>
+    <string name="external_import_batch_confirm_menu">一鍵確認明確匹配</string>
+    <string name="external_import_batch_confirm_title">确认关联</string>
+    <string name="external_import_batch_confirm_body">把第一名置信度夠高且明顯領先的 %1$d 個應用批量關聯？其餘留逐個看。</string>
+    <string name="external_import_batch_confirm_action">關聯 %1$d 個</string>
+    <string name="external_import_blacklist_menu">已拉黑的匹配</string>
+    <string name="external_import_blacklist_title">已拉黑的匹配</string>
+    <string name="external_import_blacklist_empty">沒有拉黑的匹配。</string>
+    <string name="external_import_blacklist_restore">恢复</string>
+    <string name="external_import_not_this_repo">不是這個倉庫</string>
+    <string name="external_import_conflict_note">%1$s 已關聯另一個應用，關聯前請確認。</string>
+    <string name="external_import_cancel">取消</string>
+    <string name="details_wait_all_title">整頁等齊再出</string>
+    <string name="details_wait_all_description">發版、統計和 README 都載入完才一次顯示詳情頁</string>
+    <string name="dock_glass_title">液態玻璃底欄</string>
+    <string name="dock_glass_description">底部 dock 樣式，切換立刻生效</string>
+    <string name="dock_glass_off">原樣</string>
+    <string name="dock_glass_capsule">懸浮膠囊</string>
+    <string name="dock_glass_full_width">全寬毛玻璃</string>
+    <string name="dock_glass_slider">液態滑塊</string>
+    <string name="dock_glass_outline">極簡描邊</string>
+    <string name="dock_glass_transparency">透明度</string>
+    <string name="dock_glass_blur">模糊強度</string>
 </resources>

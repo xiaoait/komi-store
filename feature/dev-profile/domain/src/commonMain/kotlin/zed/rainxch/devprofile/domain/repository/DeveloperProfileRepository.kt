@@ -10,4 +10,9 @@ interface DeveloperProfileRepository {
     suspend fun getDeveloperRepositories(username: String): Result<List<DeveloperRepository>>
 
     suspend fun getContributionCalendar(username: String): Result<ContributionCalendar>
+
+    suspend fun getFollowList(
+        username: String,
+        followers: Boolean,
+    ): Result<List<zed.rainxch.devprofile.domain.model.FollowUser>>
 }

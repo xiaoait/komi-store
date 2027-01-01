@@ -1,6 +1,7 @@
 package zed.rainxch.core.domain.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonElement
 import zed.rainxch.core.domain.model.settings.ProxyConfig
 import zed.rainxch.core.domain.model.settings.ProxyScope
 
@@ -22,4 +23,8 @@ interface ProxyRepository {
         scope: ProxyScope,
         useMaster: Boolean,
     )
+
+    suspend fun exportSettings(): Map<String, JsonElement>
+
+    suspend fun importSettings(settings: Map<String, JsonElement>)
 }

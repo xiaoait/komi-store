@@ -10,4 +10,5 @@ data class CandidateUi(
     val installerLabel: String,
     val suggestions: ImmutableList<RepoSuggestionUi> = persistentListOf(),
     val preselectedSuggestion: RepoSuggestionUi? = null,
+    val conflictRepo: String? = null,
 )

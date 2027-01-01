@@ -55,7 +55,17 @@ class UpdateCheckWorker(
 
             installedAppsRepository.checkAllForUpdates()
 
-            val appsWithUpdates = installedAppsRepository.getAppsWithUpdates().first()
+            // Duplicate reminder cap: store installed apps only notify
+            // when the user explicitly linked them (ExternalLink MATCHED);
+            // unlinked store apps never raise a Komi notification, the
+            // store already reminds. In-app update badges are untouched.
+            val storeInstallers =
+                setOf("STORE_PLAY", "STORE_AURORA", "STORE_GALAXY", "STORE_OEM_OTHER")
+            val appsWithUpdates =
+                installedAppsRepository.getAppsWithUpdates().first().filter { app ->
+                    val link = externalLinkDao.get(app.packageName)
+                    link?.installerKind !in storeInstallers || link?.state == "MATCHED"
+                }
 
             if (appsWithUpdates.isNotEmpty()) {
                 val autoUpdateEnabled = tweaksRepository.getAutoUpdateEnabled().first()

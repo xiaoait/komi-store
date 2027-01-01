@@ -61,6 +61,7 @@ fun RepositoryActionsSheet(
         ) {
             GitHubStoreImage(
                 imageModel = { repository.owner.avatarUrl },
+                fallbackLabel = repository.owner.login,
                 modifier = Modifier.size(36.dp).clip(RoundedCornerShape(shape.cornerSmall)),
             )
 

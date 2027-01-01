@@ -18,13 +18,21 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import zed.rainxch.core.domain.model.appearance.DockGlassStyle
+import zed.rainxch.core.presentation.components.bars.DockBackdrop
 import zed.rainxch.core.presentation.components.bars.HandTopBarToTabCard
 import zed.rainxch.core.presentation.components.bars.KomiActionBar
 import zed.rainxch.core.presentation.components.bars.KomiTabCard
@@ -43,6 +51,8 @@ import zed.rainxch.core.presentation.components.surfaces.KomiSurface
 import zed.rainxch.core.presentation.components.surfaces.KomiSurfaceElevation
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.core.presentation.locals.LocalAnimatedVisibilityScope
+import zed.rainxch.core.presentation.locals.LocalDockGlass
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
 import zed.rainxch.core.presentation.personality.classicPersonality
@@ -74,6 +84,15 @@ fun KomiScaffold(
     val scaffoldTopBar = topBar.takeIf { tabCard == null }
     val scaffoldFab = floatingActionButton.takeIf { tabCard == null }
     val chrome = rememberScaffoldChrome(enabled = !isManga && scaffoldTopBar != null)
+    // Liquid glass dock records the content under it; off means no recording at all.
+    // While a page transition runs, both pages are composed and sliding; recording
+    // and replaying each page through a layer then ghosts the old page over the
+    // new one and stalls the slide, so the backdrop pauses and pages draw direct.
+    val glassOn = tabCard != null && LocalDockGlass.current.style != DockGlassStyle.OFF
+    val transitionRunning = LocalAnimatedVisibilityScope.current?.transition?.isRunning == true
+    val backdropLayer = if (glassOn) rememberGraphicsLayer() else null
+    val backdrop = remember { DockBackdrop() }
+    backdrop.layer = if (transitionRunning) null else backdropLayer
     // The FAB joins the action bar when there is one, instead of floating on its own.
     val fabInBar = chrome?.hasActionBar == true
 
@@ -103,7 +122,27 @@ fun KomiScaffold(
             },
             floatingActionButton = { if (!fabInBar) scaffoldFab?.invoke() },
         ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (backdropLayer != null) {
+                                Modifier
+                                    .onGloballyPositioned { backdrop.origin = it.positionInRoot() }
+                                    .drawWithContent {
+                                        if (transitionRunning) {
+                                            drawContent()
+                                        } else {
+                                            backdropLayer.record { this@drawWithContent.drawContent() }
+                                            drawLayer(backdropLayer)
+                                        }
+                                    }
+                            } else {
+                                Modifier
+                            },
+                        ),
+            ) {
                 if (isManga && grid) {
                     Box(
                         modifier =
@@ -125,7 +164,7 @@ fun KomiScaffold(
                 chrome?.let { FloatingActionBar(chrome = it, floatingActionButton = floatingActionButton, padding = innerPadding) }
             }
         }
-        KomiTabCard(slot = tabCard, fab = floatingActionButton, modifier = Modifier.align(Alignment.BottomCenter))
+        KomiTabCard(slot = tabCard, fab = floatingActionButton, modifier = Modifier.align(Alignment.BottomCenter), backdrop = backdrop)
         toastState?.let { KomiToastHost(state = it) }
         overlay?.invoke()
     }

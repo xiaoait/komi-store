@@ -116,6 +116,7 @@ fun ColumnScope.privacySection(
             last = true,
         )
     }
+    MigrationSectionContent(onAction = onAction)
 }
 
 @Composable

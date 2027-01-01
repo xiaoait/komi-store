@@ -157,6 +157,10 @@ class DeveloperProfileViewModel(
 
             filtered =
                 when (currentState.currentFilter) {
+                    RepoFilterType.ALL -> {
+                        filtered
+                    }
+
                     RepoFilterType.WITH_RELEASES -> {
                         filtered.filter { it.hasReleases }.toImmutableList()
                     }
@@ -256,6 +260,34 @@ class DeveloperProfileViewModel(
                     }
                     applyFiltersAndSort()
                 }
+            }
+
+            is DeveloperProfileAction.OnFollowListClick -> {
+                _state.update {
+                    it.copy(
+                        followListKind = action.followers,
+                        followUsers = kotlinx.collections.immutable.persistentListOf(),
+                        isLoadingFollowList = true,
+                    )
+                }
+                viewModelScope.launch {
+                    repository
+                        .getFollowList(username, action.followers)
+                        .onSuccess { users ->
+                            _state.update {
+                                it.copy(
+                                    followUsers = users.toImmutableList(),
+                                    isLoadingFollowList = false,
+                                )
+                            }
+                        }.onFailure {
+                            _state.update { it.copy(isLoadingFollowList = false) }
+                        }
+                }
+            }
+
+            DeveloperProfileAction.OnDismissFollowList -> {
+                _state.update { it.copy(followListKind = null) }
             }
 
             DeveloperProfileAction.OnDismissError -> {

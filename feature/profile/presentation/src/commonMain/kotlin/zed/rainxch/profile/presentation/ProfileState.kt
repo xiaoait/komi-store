@@ -1,5 +1,6 @@
 package zed.rainxch.profile.presentation
 
+import zed.rainxch.core.domain.model.account.LoginInfo
 import zed.rainxch.core.domain.model.account.UserProfile
 
 sealed interface ProfileSession {
@@ -15,6 +16,7 @@ sealed interface ProfileSession {
 data class ProfileState(
     val session: ProfileSession = ProfileSession.SignedOut,
     val isLogoutDialogVisible: Boolean = false,
+    val loginInfo: LoginInfo? = null,
 ) {
     val isUserLoggedIn: Boolean get() = session !is ProfileSession.SignedOut
 

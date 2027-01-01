@@ -36,8 +36,16 @@ data class SearchState(
     val exploreStatus: ExploreStatus = ExploreStatus.IDLE,
     val passthroughAttempted: Boolean? = null,
     val selectedSource: SearchSourceUi = SearchSourceUi.GitHub,
+    val hasGitlabToken: Boolean = false,
+    val hasGiteeToken: Boolean = false,
     val availableSources: ImmutableList<SearchSourceUi> =
-        persistentListOf(SearchSourceUi.GitHub, SearchSourceUi.Codeberg),
+        persistentListOf(
+            SearchSourceUi.GitHub,
+            SearchSourceUi.GitLab,
+            SearchSourceUi.GitCode,
+            SearchSourceUi.Gitee,
+            SearchSourceUi.Codeberg,
+        ),
     val isFiltersSheetVisible: Boolean = false,
     val activeFilterCount: Int = 0,
     val isGridLayout: Boolean = false,

@@ -119,6 +119,12 @@ fun ProfileInfoCard(
                 repos = profile.publicRepos,
                 followers = profile.followers,
                 following = profile.following,
+                onFollowersClick = {
+                    onAction(DeveloperProfileAction.OnFollowListClick(followers = true))
+                },
+                onFollowingClick = {
+                    onAction(DeveloperProfileAction.OnFollowListClick(followers = false))
+                },
             )
         }
     }
@@ -164,7 +170,13 @@ private fun BioText(bio: String, onMention: (String) -> Unit) {
 }
 
 @Composable
-private fun MetricsStrip(repos: Int, followers: Int, following: Int) {
+private fun MetricsStrip(
+    repos: Int,
+    followers: Int,
+    following: Int,
+    onFollowersClick: () -> Unit,
+    onFollowingClick: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -174,11 +186,11 @@ private fun MetricsStrip(repos: Int, followers: Int, following: Int) {
 
         MetricDivider()
 
-        Metric(value = formatCount(followers), label = stringResource(Res.string.followers), modifier = Modifier.weight(1f))
+        Metric(value = formatCount(followers), label = stringResource(Res.string.followers), modifier = Modifier.weight(1f).clickable { onFollowersClick() })
 
         MetricDivider()
 
-        Metric(value = formatCount(following), label = stringResource(Res.string.following), modifier = Modifier.weight(1f))
+        Metric(value = formatCount(following), label = stringResource(Res.string.following), modifier = Modifier.weight(1f).clickable { onFollowingClick() })
     }
 }
 

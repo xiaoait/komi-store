@@ -205,6 +205,7 @@ class DownloadLifecycleTest {
             suggestedFileName: String?,
             bypassMirror: Boolean,
             identity: AssetIdentity?,
+            segmentUrls: List<String>,
         ): Flow<DownloadProgress> = throw java.io.IOException("no fallback source in this test")
 
         override suspend fun saveToFile(

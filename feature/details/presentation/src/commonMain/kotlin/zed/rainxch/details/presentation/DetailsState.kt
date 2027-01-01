@@ -30,6 +30,7 @@ import zed.rainxch.details.presentation.model.TranslationTarget
 @Immutable
 data class DetailsState(
     val isLoading: Boolean = true,
+    val isLoadingReleases: Boolean = false,
     val isCurrentUserOwner: Boolean = false,
     val isRefreshing: Boolean = false,
     val refreshCooldownUntilEpochMs: Long? = null,
@@ -41,6 +42,11 @@ data class DetailsState(
     val selectedRelease: GithubRelease? = null,
     val allReleases: ImmutableList<GithubRelease> = persistentListOf(),
     val releasesLoadFailed: Boolean = false,
+    val releasesRateLimited: Boolean = false,
+    val releasesTokenHint: Boolean = false,
+    val releasesRetryAfterSeconds: Long? = null,
+    val releasesAuthFailed: Boolean = false,
+    val releasesNotFound: Boolean = false,
     val isRetryingReleases: Boolean = false,
     val isReleaseSelectorVisible: Boolean = false,
     val selectedReleaseCategory: ReleaseCategory = ReleaseCategory.STABLE,
@@ -53,6 +59,8 @@ data class DetailsState(
     val downloadProgressPercent: Int? = null,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long? = null,
+    val downloadSpeedBps: Long = 0L,
+    val downloadEtaSeconds: Long? = null,
     val isInstalling: Boolean = false,
     val downloadError: String? = null,
     val installError: String? = null,
@@ -74,6 +82,11 @@ data class DetailsState(
     val aboutTranslation: TranslationState = TranslationState(),
     val whatsNewTranslation: TranslationState = TranslationState(),
     val descriptionTranslation: TranslationState = TranslationState(),
+    // Untranslated header description. The repository in state already
+    // carries the displayed (possibly translated) text, so the manual
+    // translate button needs the original to decide visibility and to
+    // toggle back.
+    val originalDescription: String? = null,
     val isLanguagePickerVisible: Boolean = false,
     val languagePickerTarget: TranslationTarget? = null,
     val deviceLanguageCode: String = "en",

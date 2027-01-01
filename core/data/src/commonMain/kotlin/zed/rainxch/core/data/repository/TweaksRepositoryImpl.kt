@@ -13,13 +13,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
 import zed.rainxch.core.data.secure.MigrationEntry
+import zed.rainxch.core.data.secure.SettingKey
+import zed.rainxch.core.data.secure.SettingType
+import zed.rainxch.core.data.secure.exportSettings
+import zed.rainxch.core.data.secure.importSettings
 import zed.rainxch.core.data.secure.migrateDataStoreToKSafe
 import zed.rainxch.core.data.secure.safeDelete
 import zed.rainxch.core.data.secure.safeGet
@@ -31,6 +37,8 @@ import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
 import zed.rainxch.core.domain.model.appearance.ContentWidth
 import zed.rainxch.core.domain.model.appearance.DEFAULT_CUSTOM_ACCENT_HEX
+import zed.rainxch.core.domain.model.appearance.DockGlassSettings
+import zed.rainxch.core.domain.model.appearance.DockGlassStyle
 import zed.rainxch.core.domain.model.appearance.FontTheme
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
 import zed.rainxch.core.domain.model.installation.InstallerType
@@ -47,6 +55,16 @@ class TweaksRepositoryImpl(
     private val migrationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val migrationDeferred = CompletableDeferred<Unit>()
     private val rmwLock = Mutex()
+
+    // Latched auto translate truth for this process. The encrypted store
+    // can emit or return the unsettled default false after a true value
+    // was already observed, and every surface read that as the user
+    // turning auto translate off: translated cards flipped back to the
+    // original and detail descriptions stopped translating. Once true
+    // is observed it stays true until the setter or a settings import
+    // says otherwise, because those are the only real write paths.
+    @Volatile
+    private var autoTranslateEnabledLatch: Boolean? = null
 
     init {
         migrationScope.launch {
@@ -366,11 +384,40 @@ class TweaksRepositoryImpl(
         }
     }
 
-    override fun getAutoTranslateEnabled(): Flow<Boolean> = gatedGetFlow(K_AUTO_TRANSLATE_ENABLED, false)
+    override fun getAutoTranslateEnabled(): Flow<Boolean> =
+        gatedGetFlow(K_AUTO_TRANSLATE_ENABLED, false).map { raw ->
+            resolveLatchedAutoTranslateEnabled(raw, autoTranslateEnabledLatch).also { resolved ->
+                if (resolved) autoTranslateEnabledLatch = true
+            }
+        }
+
+    override suspend fun getAutoTranslateEnabledValue(): Boolean {
+        if (autoTranslateEnabledLatch == true) return true
+        migrationDeferred.await()
+        val stored = ksafe.safeGet(K_AUTO_TRANSLATE_ENABLED, false)
+        if (stored) autoTranslateEnabledLatch = true
+        return stored
+    }
+
+    override suspend fun getAutoTranslateTargetLangValue(): String? {
+        migrationDeferred.await()
+        return normalizeLanguageTag(ksafe.safeGet<String?>(K_AUTO_TRANSLATE_TARGET, null))
+    }
+
+    override suspend fun getAppLanguageValue(): String? {
+        migrationDeferred.await()
+        val raw =
+            ksafe
+                .safeGet<String?>(K_APP_LANGUAGE, null)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() && AppLanguages.containsTag(it) }
+        return normalizeLanguageTag(raw)
+    }
 
     override suspend fun setAutoTranslateEnabled(enabled: Boolean) {
+        autoTranslateEnabledLatch = enabled
         migrationDeferred.await()
-        ksafe.put(K_AUTO_TRANSLATE_ENABLED, enabled)
+        ksafe.safePut(K_AUTO_TRANSLATE_ENABLED, enabled)
     }
 
     override fun getAutoTranslateTargetLang(): Flow<String?> =
@@ -402,6 +449,18 @@ class TweaksRepositoryImpl(
         ksafe.safePut(K_EXTERNAL_MATCH_SEARCH_ENABLED, enabled)
     }
 
+    override fun getIncludeStoreAppsInScan(): Flow<Boolean> = gatedGetFlow(K_INCLUDE_STORE_APPS_IN_SCAN, false)
+
+    override suspend fun getIncludeStoreAppsInScanValue(): Boolean {
+        migrationDeferred.await()
+        return ksafe.safeGet(K_INCLUDE_STORE_APPS_IN_SCAN, false)
+    }
+
+    override suspend fun setIncludeStoreAppsInScan(enabled: Boolean) {
+        migrationDeferred.await()
+        ksafe.safePut(K_INCLUDE_STORE_APPS_IN_SCAN, enabled)
+    }
+
     override fun getExternalImportBannerDismissedAtCount(): Flow<Int> = gatedGetFlow(K_EXTERNAL_IMPORT_BANNER_DISMISSED_AT, 0)
 
     override suspend fun setExternalImportBannerDismissedAtCount(count: Int) {
@@ -424,6 +483,51 @@ class TweaksRepositoryImpl(
     }
 
     override fun getShowAllPlatforms(): Flow<Boolean> = gatedGetFlow(K_SHOW_ALL_PLATFORMS, false)
+
+    override fun getDetailsWaitAll(): Flow<Boolean> = gatedGetFlow(K_DETAILS_WAIT_ALL, false)
+
+    override suspend fun setDetailsWaitAll(enabled: Boolean) {
+        migrationDeferred.await()
+        ksafe.safePut(K_DETAILS_WAIT_ALL, enabled)
+    }
+
+    override fun getDockGlass(): Flow<DockGlassSettings> =
+        combine(
+            gatedGetFlow(K_DOCK_GLASS_STYLE, ""),
+            gatedGetFlow(K_DOCK_GLASS_TRANSPARENCY, -1),
+            gatedGetFlow(K_DOCK_GLASS_BLUR, -1),
+        ) { style, transparency, blur ->
+            DockGlassSettings(
+                style = DockGlassStyle.fromName(style.ifEmpty { null }),
+                transparency =
+                    if (transparency < 0) {
+                        DockGlassSettings.DEFAULT_TRANSPARENCY
+                    } else {
+                        transparency.coerceIn(0, 100) / 100f
+                    },
+                blur =
+                    if (blur < 0) {
+                        DockGlassSettings.DEFAULT_BLUR
+                    } else {
+                        blur.coerceIn(0, 100) / 100f
+                    },
+            )
+        }
+
+    override suspend fun setDockGlassStyle(style: DockGlassStyle) {
+        migrationDeferred.await()
+        ksafe.safePut(K_DOCK_GLASS_STYLE, style.name)
+    }
+
+    override suspend fun setDockGlassTransparency(transparency: Float) {
+        migrationDeferred.await()
+        ksafe.safePut(K_DOCK_GLASS_TRANSPARENCY, (transparency.coerceIn(0f, 1f) * 100).toInt())
+    }
+
+    override suspend fun setDockGlassBlur(blur: Float) {
+        migrationDeferred.await()
+        ksafe.safePut(K_DOCK_GLASS_BLUR, (blur.coerceIn(0f, 1f) * 100).toInt())
+    }
 
     override suspend fun setShowAllPlatforms(enabled: Boolean) {
         migrationDeferred.await()
@@ -554,6 +658,7 @@ class TweaksRepositoryImpl(
             MigrationEntry(booleanPreferencesKey("apk_inspect_coachmark_shown"), K_APK_INSPECT_COACHMARK_SHOWN),
             MigrationEntry(booleanPreferencesKey("channel_chip_coachmark_shown"), K_CHANNEL_CHIP_COACHMARK_SHOWN),
             MigrationEntry(booleanPreferencesKey("show_all_platforms"), K_SHOW_ALL_PLATFORMS),
+            MigrationEntry(booleanPreferencesKey("details_wait_all"), K_DETAILS_WAIT_ALL),
             MigrationEntry(booleanPreferencesKey("battery_opt_prompt_dismissed"), K_BATTERY_OPT_PROMPT_DISMISSED),
             MigrationEntry(intPreferencesKey("last_seen_whats_new_version_code"), K_LAST_SEEN_WHATS_NEW_VERSION_CODE),
             MigrationEntry(stringSetPreferencesKey("announcements_dismissed_ids"), K_ANNOUNCEMENTS_DISMISSED_IDS),
@@ -590,6 +695,19 @@ class TweaksRepositoryImpl(
             if (normalized !in current) return@withLock
             ksafe.safePut(K_CUSTOM_FORGE_HOSTS, (current - normalized).toList())
         }
+    }
+
+    override suspend fun exportSettings(): Map<String, JsonElement> {
+        migrationDeferred.await()
+        return ksafe.exportSettings(SETTING_KEYS)
+    }
+
+    override suspend fun importSettings(settings: Map<String, JsonElement>) {
+        migrationDeferred.await()
+        ksafe.importSettings(SETTING_KEYS, settings)
+        // Imported settings are a real write path, so the latch must not
+        // keep an imported disable from taking effect.
+        autoTranslateEnabledLatch = null
     }
 
     companion object {
@@ -630,10 +748,15 @@ class TweaksRepositoryImpl(
         private const val K_AUTO_TRANSLATE_TARGET = "auto_translate_target_lang"
         private const val K_EXTERNAL_IMPORT_ENABLED = "external_import_enabled"
         private const val K_EXTERNAL_MATCH_SEARCH_ENABLED = "external_match_search_enabled"
+        private const val K_INCLUDE_STORE_APPS_IN_SCAN = "include_store_apps_in_scan"
         private const val K_EXTERNAL_IMPORT_BANNER_DISMISSED_AT = "external_import_banner_dismissed_at"
         private const val K_APK_INSPECT_COACHMARK_SHOWN = "apk_inspect_coachmark_shown"
         private const val K_CHANNEL_CHIP_COACHMARK_SHOWN = "channel_chip_coachmark_shown"
         private const val K_SHOW_ALL_PLATFORMS = "show_all_platforms"
+        private const val K_DETAILS_WAIT_ALL = "details_wait_all"
+        private const val K_DOCK_GLASS_STYLE = "dock_glass_style"
+        private const val K_DOCK_GLASS_TRANSPARENCY = "dock_glass_transparency"
+        private const val K_DOCK_GLASS_BLUR = "dock_glass_blur"
         private const val K_REPO_GRID_LAYOUT = "repo_grid_layout"
         private const val K_BATTERY_OPT_PROMPT_DISMISSED = "battery_opt_prompt_dismissed"
         private const val K_LAST_SEEN_WHATS_NEW_VERSION_CODE = "last_seen_whats_new_version_code"
@@ -647,5 +770,81 @@ class TweaksRepositoryImpl(
         private const val K_FAVOURITES_SORT_RULE = "favourites_sort_rule"
         private const val K_CONTENT_WIDTH = "content_width"
         private const val K_CUSTOM_FORGE_HOSTS = "custom_forge_hosts"
+
+        private val SETTING_KEYS =
+            listOf(
+                SettingKey(K_THEME, SettingType.STRING),
+                SettingKey(K_AMOLED, SettingType.BOOLEAN),
+                SettingKey(K_IS_DARK, SettingType.BOOLEAN),
+                SettingKey(K_FONT, SettingType.STRING),
+                SettingKey(K_PERSONALITY, SettingType.STRING),
+                SettingKey(K_ACCENT, SettingType.STRING),
+                SettingKey(K_CUSTOM_ACCENT, SettingType.STRING),
+                SettingKey(K_DISCOVERY_PLATFORMS, SettingType.STRING_LIST),
+                SettingKey(K_AUTO_DETECT_CLIPBOARD, SettingType.BOOLEAN),
+                SettingKey(K_INSTALLER_TYPE, SettingType.STRING),
+                SettingKey(K_EXTERNAL_INSTALLER, SettingType.STRING),
+                SettingKey(K_INSTALLER_ATTRIBUTION, SettingType.STRING),
+                SettingKey(K_AUTO_UPDATE, SettingType.BOOLEAN),
+                SettingKey(K_UPDATE_CHECK_ENABLED, SettingType.BOOLEAN),
+                SettingKey(K_UPDATE_CHECK_INTERVAL, SettingType.LONG),
+                SettingKey(K_INCLUDE_PRE_RELEASES, SettingType.BOOLEAN),
+                SettingKey(K_HIDE_SEEN_ENABLED, SettingType.BOOLEAN),
+                SettingKey(K_SCROLLBAR_ENABLED, SettingType.BOOLEAN),
+                SettingKey(K_DISPLAY_MODE_ID, SettingType.INT),
+                SettingKey(K_TRANSLATION_PROVIDER, SettingType.STRING),
+                SettingKey(K_USE_SELECTED_TRANSLATION_PROVIDER_ONLY, SettingType.BOOLEAN),
+                SettingKey(K_YOUDAO_APP_KEY, SettingType.STRING),
+                SettingKey(K_YOUDAO_APP_SECRET, SettingType.STRING),
+                SettingKey(K_LIBRE_BASE_URL, SettingType.STRING),
+                SettingKey(K_LIBRE_API_KEY, SettingType.STRING),
+                SettingKey(K_DEEPL_AUTH_KEY, SettingType.STRING),
+                SettingKey(K_GOOGLE_API_KEY, SettingType.STRING),
+                SettingKey(K_MS_KEY, SettingType.STRING),
+                SettingKey(K_MS_REGION, SettingType.STRING),
+                SettingKey(K_APP_LANGUAGE, SettingType.STRING),
+                SettingKey(K_AUTO_TRANSLATE_ENABLED, SettingType.BOOLEAN),
+                SettingKey(K_AUTO_TRANSLATE_TARGET, SettingType.STRING),
+                SettingKey(K_EXTERNAL_IMPORT_ENABLED, SettingType.BOOLEAN),
+                SettingKey(K_EXTERNAL_MATCH_SEARCH_ENABLED, SettingType.BOOLEAN),
+                SettingKey(K_INCLUDE_STORE_APPS_IN_SCAN, SettingType.BOOLEAN),
+                SettingKey(K_EXTERNAL_IMPORT_BANNER_DISMISSED_AT, SettingType.INT),
+                SettingKey(K_APK_INSPECT_COACHMARK_SHOWN, SettingType.BOOLEAN),
+                SettingKey(K_CHANNEL_CHIP_COACHMARK_SHOWN, SettingType.BOOLEAN),
+                SettingKey(K_SHOW_ALL_PLATFORMS, SettingType.BOOLEAN),
+                SettingKey(K_DETAILS_WAIT_ALL, SettingType.BOOLEAN),
+                SettingKey(K_DOCK_GLASS_STYLE, SettingType.STRING),
+                SettingKey(K_DOCK_GLASS_TRANSPARENCY, SettingType.INT),
+                SettingKey(K_DOCK_GLASS_BLUR, SettingType.INT),
+                SettingKey(K_REPO_GRID_LAYOUT, SettingType.BOOLEAN),
+                SettingKey(K_BATTERY_OPT_PROMPT_DISMISSED, SettingType.BOOLEAN),
+                SettingKey(K_LAST_SEEN_WHATS_NEW_VERSION_CODE, SettingType.INT),
+                SettingKey(K_MANGA_PAPER, SettingType.STRING),
+                SettingKey(K_ANNOUNCEMENTS_DISMISSED_IDS, SettingType.STRING_LIST),
+                SettingKey(K_ANNOUNCEMENTS_ACKNOWLEDGED_IDS, SettingType.STRING_LIST),
+                SettingKey(K_ANNOUNCEMENTS_MUTED_CATEGORIES, SettingType.STRING_LIST),
+                SettingKey(K_ANNOUNCEMENTS_LAST_FETCHED_AT, SettingType.LONG),
+                SettingKey(K_APPS_SORT_RULE, SettingType.STRING),
+                SettingKey(K_STARRED_SORT_RULE, SettingType.STRING),
+                SettingKey(K_FAVOURITES_SORT_RULE, SettingType.STRING),
+                SettingKey(K_CONTENT_WIDTH, SettingType.STRING),
+                SettingKey(K_CUSTOM_FORGE_HOSTS, SettingType.STRING_LIST),
+            )
     }
+}
+
+// A latched true wins over a later false read, because the encrypted
+// store can report the unsettled default after the real value was
+// already seen. Only the setter and settings import clear the latch.
+internal fun resolveLatchedAutoTranslateEnabled(
+    raw: Boolean,
+    latch: Boolean?,
+): Boolean = latch == true || raw
+
+// Region tags normalize to base language (zh-Hans to zh) so every
+// surface resolves the same translation target.
+private fun normalizeLanguageTag(tag: String?): String? {
+    val trimmed = tag?.trim()?.lowercase()?.replace('_', '-') ?: return null
+    if (trimmed.isEmpty()) return null
+    return trimmed.substringBefore('-')
 }

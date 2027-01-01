@@ -121,7 +121,17 @@ suspend inline fun <reified T> HttpClient.executeRequest(crossinline block: susp
             Result.success(response.body<T>())
         } else {
             Result.failure(
-                Exception("HTTP ${response.status.value}: ${response.status.description}"),
+                HttpStatusException(
+                    status = response.status.value,
+                    description = response.status.description,
+                    retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+                    rateLimitResetEpochSeconds =
+                        response.headers["X-RateLimit-Reset"]?.toLongOrNull()
+                            ?: response.headers["RateLimit-Reset"]?.toLongOrNull(),
+                    rateLimitRemaining =
+                        response.headers["X-RateLimit-Remaining"]?.toIntOrNull()
+                            ?: response.headers["RateLimit-Remaining"]?.toIntOrNull(),
+                ),
             )
         }
     } catch (e: RateLimitException) {

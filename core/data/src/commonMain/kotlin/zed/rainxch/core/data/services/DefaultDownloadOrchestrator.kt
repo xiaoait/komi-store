@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -27,6 +28,7 @@ import zed.rainxch.core.domain.network.AssetIdentity
 import zed.rainxch.core.domain.network.DigestVerifier
 import zed.rainxch.core.domain.network.Downloader
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
+import zed.rainxch.core.domain.repository.MirrorRepository
 import zed.rainxch.core.domain.system.DownloadOrchestrator
 import zed.rainxch.core.domain.system.DownloadSpec
 import zed.rainxch.core.domain.system.DownloadStage
@@ -53,9 +55,10 @@ class DefaultDownloadOrchestrator(
     private val appScope: CoroutineScope,
     private val systemInstallSerializer: SystemInstallSerializer,
     private val tokenStore: TokenStore,
+    private val mirrorRepository: MirrorRepository? = null,
 ) : DownloadOrchestrator {
     private companion object {
-        private const val DEFAULT_MAX_CONCURRENT = 3
+        private const val DEFAULT_MAX_CONCURRENT = 1
         private const val QUEUE_POLL_DELAY_MS = 200L
     }
 
@@ -129,7 +132,7 @@ class DefaultDownloadOrchestrator(
                     throw e
                 } catch (t: Throwable) {
                     Logger.e(t) { "Orchestrator: download/install failed for ${spec.packageName}" }
-                    markFailed(spec.packageName, t.message)
+                    markFailed(spec.packageName, userFailureMessage(t))
                 } finally {
                     stateMutex.withLock {
                         if (activeJobs[spec.packageName]?.isCompleted == true ||
@@ -181,12 +184,34 @@ class DefaultDownloadOrchestrator(
             filePath?.let { !java.io.File(it).exists() } == true
 
     private suspend fun runDownload(spec: DownloadSpec) {
+        // Download: queue slot is claimed under the same lock that counts active
+        // downloads, so two queued jobs cannot both slip past the limit.
         while (true) {
-            val activeNow =
+            val maxConcurrent =
+                mirrorRepository?.let {
+                    runCatching { it.observeMaxConcurrentDownloads().first() }.getOrNull()
+                } ?: DEFAULT_MAX_CONCURRENT
+            val claimed =
                 stateMutex.withLock {
-                    _downloads.value.values.count { it.stage == DownloadStage.Downloading }
+                    val activeNow =
+                        _downloads.value.values.count {
+                            it.stage == DownloadStage.Downloading && it.packageName != spec.packageName
+                        }
+                    if (activeNow < maxConcurrent) {
+                        _downloads.update { state ->
+                            val entry = state[spec.packageName]
+                            if (entry == null) {
+                                state
+                            } else {
+                                state + (spec.packageName to entry.copy(stage = DownloadStage.Downloading))
+                            }
+                        }
+                        true
+                    } else {
+                        false
+                    }
                 }
-            if (activeNow < DEFAULT_MAX_CONCURRENT) break
+            if (claimed) break
             kotlinx.coroutines.delay(QUEUE_POLL_DELAY_MS)
         }
 
@@ -200,8 +225,9 @@ class DefaultDownloadOrchestrator(
         updateEntry(spec.packageName) {
             it.copy(
                 stage = DownloadStage.Downloading,
-                bytesDownloaded = 0L,
-                totalBytes = spec.asset.size.takeIf { size -> size > 0 },
+                // Download: resume keeps shown bytes; downloader emits the
+                // retained partial size first, so the row never flashes 0.
+                totalBytes = spec.asset.size.takeIf { size -> size > 0 } ?: it.totalBytes,
             )
         }
 
@@ -212,6 +238,9 @@ class DefaultDownloadOrchestrator(
                         progressPercent = progress.percent,
                         bytesDownloaded = progress.bytesDownloaded,
                         totalBytes = progress.totalBytes ?: it.totalBytes,
+                        speedBytesPerSecond = progress.speedBytesPerSecond,
+                        etaSeconds = progress.etaSeconds,
+                        lineName = progress.lineName ?: it.lineName,
                     )
                 }
             }
@@ -337,7 +366,7 @@ class DefaultDownloadOrchestrator(
                     throw e
                 } catch (t: Throwable) {
                     Logger.e(t) { "Orchestrator: source re-fetch failed for ${spec.asset.name}" }
-                    markFailed(spec.packageName, t.message)
+                    markFailed(spec.packageName, userFailureMessage(t))
                     return
                 }
                 filePath =
@@ -498,7 +527,7 @@ class DefaultDownloadOrchestrator(
                     .onFailure { Logger.w(it) { "Orchestrator: failed to clear pending for ${spec.packageName}" } }
             }
             Logger.e(t) { "Orchestrator: install failed for ${spec.packageName}" }
-            markFailed(spec.packageName, t.message)
+            markFailed(spec.packageName, userFailureMessage(t))
         }
     }
 
@@ -859,7 +888,7 @@ class DefaultDownloadOrchestrator(
         } catch (t: Throwable) {
             if (!delegated) systemInstallSerializer.markCompleted(packageName)
             Logger.e(t) { "Orchestrator: standalone install failed for $packageName" }
-            if (entryId != null) markFailed(packageName, t.message, onlyId = entryId)
+            if (entryId != null) markFailed(packageName, userFailureMessage(t), onlyId = entryId)
             null
         }
     }
@@ -948,6 +977,15 @@ class DefaultDownloadOrchestrator(
             }
         }
     }
+
+    // Download: never surface raw technical error text. Known failures keep
+    // their plain wording; everything else returns null so the UI shows its
+    // localised download-failed string. The technical cause stays in logs.
+    private fun userFailureMessage(t: Throwable): String? =
+        when (t) {
+            is AssetSourceGoneException -> "Unexpected code ${t.statusCode}"
+            else -> null
+        }
 
     private suspend fun markFailed(
         packageName: String,

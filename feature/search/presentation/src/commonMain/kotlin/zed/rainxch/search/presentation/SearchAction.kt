@@ -47,6 +47,7 @@ sealed interface SearchAction {
     data class OpenGithubLink(
         val owner: String,
         val repo: String,
+        val sourceHost: String? = null,
     ) : SearchAction
 
     data object OnSearchImeClick : SearchAction

@@ -28,4 +28,18 @@ sealed interface MirrorPickerAction {
     data object OnRefreshCatalog : MirrorPickerAction
 
     data object OnDeployYourOwnClicked : MirrorPickerAction
+
+    data class OnAutoModeChanged(
+        val enabled: Boolean,
+    ) : MirrorPickerAction
+
+    data object OnMeasureSpeeds : MirrorPickerAction
+
+    data object OnCycleMaxConcurrent : MirrorPickerAction
+
+    data object OnCycleSegmentThreads : MirrorPickerAction
+
+    data class OnRaceModeChanged(
+        val enabled: Boolean,
+    ) : MirrorPickerAction
 }

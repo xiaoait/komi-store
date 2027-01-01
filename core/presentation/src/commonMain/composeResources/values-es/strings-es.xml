@@ -133,8 +133,19 @@
     <string name="license">Licencia</string>
     <string name="license_none">—</string>
     <string name="fetch_more_from_github">Buscar más en GitHub</string>
+    <string name="fetch_more_from_gitlab">Buscar más en GitLab</string>
+    <string name="fetch_more_from_gitcode">Buscar más en AtomGit</string>
+    <string name="fetch_more_from_gitee">Buscar más en Gitee</string>
     <string name="fetching_from_github">Buscando en GitHub…</string>
+    <string name="fetching_from_gitlab">Buscando en GitLab…</string>
+    <string name="fetching_from_gitcode">Buscando en AtomGit…</string>
+    <string name="fetching_from_gitee">Buscando en Gitee…</string>
     <string name="no_more_github_results">No hay más resultados en GitHub</string>
+    <string name="no_more_gitlab_results">No hay más resultados en GitLab</string>
+    <string name="no_more_gitcode_results">No hay más resultados en AtomGit</string>
+    <string name="no_more_gitee_results">No hay más resultados en Gitee</string>
+    <string name="gitlab_token_hint">La búsqueda anónima de GitLab solo coincide con nombres de proyectos y no encuentra los proyectos pequeños. Añade un token de GitLab en Ajustes → Tokens de acceso para desbloquear la búsqueda de texto completo.</string>
+    <string name="gitee_token_hint">Gitee oculta las versiones a los visitantes anónimos, así que la búsqueda aún no puede verificar proyectos de Gitee. Añade un token de Gitee en Ajustes → Tokens de acceso para desbloquear la búsqueda y las versiones de Gitee.</string>
     <string name="explore_error">Error al buscar en GitHub. Inténtalo de nuevo.</string>
 
     <string name="architecture_compatible">Arquitectura compatible</string>
@@ -305,6 +316,8 @@
 
     <!-- Errors & states -->
     <string name="no_description">Sin descripción proporcionada.</string>
+    <string name="description_translate_button">Traducir</string>
+    <string name="description_show_original">Mostrar original</string>
     <string name="no_release_notes">Sin notas de versión.</string>
     <string name="report_issue">Reportar problema</string>
 
@@ -403,11 +416,11 @@
     <string name="search_language">Buscar idioma</string>
     <string name="translation_failed">Error de traducción. Inténtalo de nuevo.</string>
 
-    <string name="open_github_link">Abrir enlace de GitHub</string>
-    <string name="clipboard_link_detected">Enlace de GitHub detectado en el portapapeles</string>
+    <string name="open_github_link">Abrir enlace de repositorio</string>
+    <string name="clipboard_link_detected">Enlace de repositorio detectado en el portapapeles</string>
     <string name="detected_links">Enlaces detectados</string>
     <string name="open_in_app">Abrir en la app</string>
-    <string name="no_github_link_in_clipboard">No se encontró enlace de GitHub en el portapapeles</string>
+    <string name="no_github_link_in_clipboard">No se encontró enlace de repositorio en el portapapeles</string>
 
     <string name="clear">Borrar</string>
     <string name="show_password">Mostrar contraseña</string>
@@ -452,8 +465,8 @@
     <string name="link_app_title">Vincular app al repositorio</string>
     <string name="pick_installed_app">Elige una app instalada para vincularla a un repositorio de GitHub</string>
     <string name="search_apps_hint">Buscar apps…</string>
-    <string name="enter_repo_url">URL del repositorio GitHub</string>
-    <string name="repo_url_hint">github.com/owner/repo</string>
+    <string name="enter_repo_url">URL del repositorio</string>
+    <string name="repo_url_hint">github.com/owner/repo o gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="validating_repo">Validando…</string>
     <string name="link_and_track">Vincular y seguir</string>
     <string name="checking_release">Comprobando último lanzamiento…</string>
@@ -468,7 +481,7 @@
     <string name="include_pre_releases_description">Las apps recién seguidas incluyen compilaciones beta por defecto. Las ya seguidas conservan su propio canal (cámbialo en la pantalla de Detalles de la app).</string>
     <string name="confirm_uninstall_title">¿Desinstalar app?</string>
     <string name="confirm_uninstall_message">¿Estás seguro de que quieres desinstalar %1$s? Esta acción no se puede deshacer y los datos de la app podrían perderse.</string>
-    <string name="invalid_github_url">URL de GitHub no válida. Usa el formato: github.com/owner/repo</string>
+    <string name="invalid_github_url">URL de repositorio no válida. Usa el formato: github.com/owner/repo o gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="repo_not_found">Repositorio no encontrado: %1$s/%2$s</string>
     <string name="rate_limit_try_again">Límite de la API de GitHub excedido. Inténtalo más tarde.</string>
     <string name="failed_to_link">Error al vincular: %1$s</string>
@@ -609,7 +622,7 @@
     <string name="installer_category_play_store">Play Store</string>
     <string name="installer_category_system_update">Actualización del sistema</string>
     <string name="link_smart_search_title">Buscar repo coincidente</string>
-    <string name="link_smart_search_searching">Buscando coincidencia en GitHub…</string>
+    <string name="link_smart_search_searching">Buscando coincidencia…</string>
     <string name="link_smart_search_no_matches">No se encontraron coincidencias automáticas.</string>
     <string name="link_smart_search_failed">No se pudo buscar coincidencias.</string>
     <string name="link_smart_search_enter_manually">Introducir URL manualmente</string>
@@ -659,6 +672,9 @@
     <string name="external_import_overflow_more">Más opciones</string>
     <string name="external_import_overflow_skip_remaining">Omitir restantes</string>
     <string name="external_import_progress_scanning">Analizando tus aplicaciones…</string>
+    <string name="external_import_progress_checked_count">Comprobadas %1$d de %2$d apps</string>
+    <string name="tweaks_sources_include_store_apps_title">Incluir en el escaneo las apps instaladas desde tiendas</string>
+    <string name="tweaks_sources_include_store_apps_body">Escanea también las apps instaladas desde Play, Aurora, Galaxy y tiendas del fabricante. Los avisos de actualización pueden duplicar los de la tienda.</string>
     <string name="external_import_progress_auto_importing">Importando coincidencias…</string>
     <string name="external_import_progress_working">Procesando…</string>
     <plurals name="external_import_progress_subtitle_count">
@@ -821,7 +837,7 @@
     <string name="mirror_status_ok">%1$dms</string>
     <string name="mirror_status_degraded">%1$dms</string>
     <string name="mirror_status_down">(caído)</string>
-    <string name="mirror_status_unknown">?</string>
+    <string name="mirror_status_unknown">Not measured yet</string>
     <string name="mirror_custom_label">Espejo personalizado…</string>
     <string name="mirror_custom_dialog_title">Espejo personalizado</string>
     <string name="mirror_custom_dialog_hint">https://tu-espejo.ejemplo/{url}</string>
@@ -1265,7 +1281,7 @@
     <string name="tweaks_privacy_clear_viewed_dialog_confirm">Borrar</string>
     <string name="tweaks_privacy_clear_viewed_dialog_title">¿Borrar el historial de vistos?</string>
     <string name="tweaks_privacy_clear_viewed_title">Borrar historial de vistos</string>
-    <string name="tweaks_privacy_clipboard_body">Cuando copies un enlace de github.com o codeberg.org, te preguntaremos si quieres abrirlo.</string>
+    <string name="tweaks_privacy_clipboard_body">Cuando copies un enlace de repositorio de GitHub, GitLab, AtomGit, Gitee, Codeberg o Forgejo, te preguntaremos si quieres abrirlo.</string>
     <string name="tweaks_privacy_clipboard_title">Detectar enlaces de repo en el portapapeles</string>
     <string name="tweaks_privacy_hidden_repos_body">Repos que has silenciado en los feeds y la búsqueda.</string>
     <string name="tweaks_privacy_hidden_repos_title">Repositorios ocultos</string>
@@ -1397,6 +1413,12 @@
     <string name="star_added">Con estrella</string>
     <string name="star_removed">Estrella quitada</string>
     <string name="star_sign_in_required">Inicia sesión para marcar repositorios con estrella.</string>
+    <string name="star_failed_auth">No se pudo marcar con estrella: la sesión caducó. Inicia sesión en GitHub otra vez.</string>
+    <string name="star_failed_permission">No se pudo marcar: tu token no tiene permiso. Revisa sus permisos o inicia sesión otra vez.</string>
+    <string name="star_failed_rate_limited">No se pudo marcar: límite de GitHub alcanzado. Inténtalo más tarde.</string>
+    <string name="star_failed_not_found">No se pudo marcar: repositorio no encontrado o el token actual no tiene acceso. Revisa los permisos del token o inicia sesión de nuevo.</string>
+    <string name="star_failed_server">No se pudo marcar: error del servidor de GitHub. Inténtalo más tarde.</string>
+    <string name="star_failed_network">No se pudo marcar: error de red. Revisa tu conexión e inténtalo de nuevo.</string>
 
     <!-- Repo interactions: comments -->
     <string name="repo_pages_comment_hint">Añade un comentario…</string>
@@ -1452,6 +1474,12 @@
     <string name="feed_category_tools">Herramientas</string>
     <string name="feed_cd_profile">Perfil</string>
     <string name="feed_cd_search">Buscar</string>
+    <string name="feed_cd_shuffle">Aleatorio</string>
+    <string name="migrate_export">Exportar datos de migración</string>
+    <string name="migrate_import">Importar datos de migración</string>
+    <string name="migrate_export_done">Datos de migración exportados</string>
+    <string name="migrate_import_restarting">Importación completa, reiniciando</string>
+    <string name="migrate_failed">La migración falló</string>
     <string name="feed_empty_reset">Restablecer filtros</string>
     <string name="feed_empty_subtitle">Aún no hay apps de %1$s para %2$s.</string>
     <string name="feed_empty_title">Todavía no hay nada aquí</string>
@@ -1499,4 +1527,53 @@
     <string name="tweaks_diagnostics_share_action">Compartir</string>
     <string name="tweaks_diagnostics_warning">Los registros se quedan en este dispositivo y pueden contener datos de la app. No se sube nada automáticamente.</string>
     <string name="tweaks_diagnostics_share_error">No se pudieron preparar los registros de diagnóstico</string>
+    <string name="releases_rate_limited">Solicitudes de versiones limitadas</string>
+    <string name="releases_rate_limited_description">Esta plataforma está limitando las solicitudes de versiones ahora mismo. Inténtalo de nuevo en unos minutos.</string>
+    <string name="releases_rate_limited_token_hint">Esta plataforma está limitando las solicitudes anónimas de versiones. Añade un token para esta plataforma en Ajustes para usar tu propia cuota, o inténtalo más tarde.</string>
+    <string name="releases_auth_failed">Token rechazado</string>
+    <string name="releases_auth_failed_description">Esta plataforma rechazó el token guardado. Revisa el token en Ajustes y confirma los permisos de lectura de usuario y proyecto.</string>
+    <string name="releases_not_found">Repositorio no encontrado</string>
+    <string name="releases_not_found_description">Esta plataforma no encontró este repositorio ni sus versiones. Puede haber sido renombrado o eliminado.</string>
+    <string name="releases_rate_limited_retry">Inténtalo de nuevo en %1$d segundos.</string>
+    <string name="search_rate_limited">Esta plataforma está limitando las búsquedas ahora mismo. Inténtalo de nuevo en unos minutos.</string>
+    <string name="platform_section_other">Otros</string>
+    <string name="mirror_auto_mode">Auto line selection</string>
+    <string name="mirror_auto_mode_sub">Measure real download speed, use the fastest line, switch when stalled. Off restores manual choice.</string>
+    <string name="mirror_speed_value">%1$s MB/s</string>
+    <string name="mirror_measure_speed">Measure download speed</string>
+    <string name="mirror_max_concurrent">Downloads at once</string>
+    <string name="mirror_max_concurrent_sub">%1$d at a time, tap to change</string>
+    <string name="mirror_fastest_chosen_speed">Switched to %1$s (%2$s MB/s).</string>
+    <string name="download_speed_eta">%1$s/s · %2$s left</string>
+    <string name="mirror_not_measured">Not measured yet</string>
+    <string name="mirror_unavailable">Unavailable</string>
+    <string name="mirror_auto_current">Auto currently uses %1$s. Tapping a line below turns auto off and uses that line.</string>
+    <string name="download_eta_calculating">calculando</string>
+    <string name="mirror_segment_threads">Segment threads</string>
+    <string name="mirror_segment_threads_auto">Auto (4 direct, 2 via mirror), tap to change</string>
+    <string name="mirror_segment_threads_sub">%1$d threads, tap to change</string>
+    <string name="mirror_race_mode">Race lines before download</string>
+    <string name="mirror_race_mode_sub">Small test download on each line first, then use the fastest</string>
+    <string name="external_import_batch_confirm_menu">Confirm clear matches</string>
+    <string name="external_import_batch_confirm_title">Confirm matches</string>
+    <string name="external_import_batch_confirm_body">Link %1$d apps whose top match is confident and clearly ahead? The rest stay for review.</string>
+    <string name="external_import_batch_confirm_action">Link %1$d</string>
+    <string name="external_import_blacklist_menu">Rejected matches</string>
+    <string name="external_import_blacklist_title">Rejected matches</string>
+    <string name="external_import_blacklist_empty">No rejected matches.</string>
+    <string name="external_import_blacklist_restore">Restore</string>
+    <string name="external_import_not_this_repo">Not this repo</string>
+    <string name="external_import_conflict_note">%1$s already linked to another app. Check before linking.</string>
+    <string name="external_import_cancel">Cancel</string>
+    <string name="details_wait_all_title">Wait for full details page</string>
+    <string name="details_wait_all_description">Show the details page only after releases, stats and README have all loaded</string>
+    <string name="dock_glass_title">Liquid glass dock</string>
+    <string name="dock_glass_description">Bottom dock style, applies immediately</string>
+    <string name="dock_glass_off">Original</string>
+    <string name="dock_glass_capsule">Floating capsule</string>
+    <string name="dock_glass_full_width">Full-width frosted</string>
+    <string name="dock_glass_slider">Liquid slider</string>
+    <string name="dock_glass_outline">Minimal outline</string>
+    <string name="dock_glass_transparency">Transparency</string>
+    <string name="dock_glass_blur">Blur</string>
 </resources>

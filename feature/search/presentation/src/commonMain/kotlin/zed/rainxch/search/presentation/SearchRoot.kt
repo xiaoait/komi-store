@@ -59,6 +59,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -100,8 +101,19 @@ import zed.rainxch.githubstore.core.presentation.res.clipboard_link_detected
 import zed.rainxch.githubstore.core.presentation.res.detected_links
 import zed.rainxch.githubstore.core.presentation.res.dismiss
 import zed.rainxch.githubstore.core.presentation.res.fetch_more_from_github
+import zed.rainxch.githubstore.core.presentation.res.fetch_more_from_gitcode
+import zed.rainxch.githubstore.core.presentation.res.fetch_more_from_gitee
+import zed.rainxch.githubstore.core.presentation.res.fetch_more_from_gitlab
 import zed.rainxch.githubstore.core.presentation.res.fetching_from_github
+import zed.rainxch.githubstore.core.presentation.res.fetching_from_gitcode
+import zed.rainxch.githubstore.core.presentation.res.fetching_from_gitee
+import zed.rainxch.githubstore.core.presentation.res.fetching_from_gitlab
+import zed.rainxch.githubstore.core.presentation.res.gitee_token_hint
+import zed.rainxch.githubstore.core.presentation.res.gitlab_token_hint
 import zed.rainxch.githubstore.core.presentation.res.no_more_github_results
+import zed.rainxch.githubstore.core.presentation.res.no_more_gitcode_results
+import zed.rainxch.githubstore.core.presentation.res.no_more_gitee_results
+import zed.rainxch.githubstore.core.presentation.res.no_more_gitlab_results
 import zed.rainxch.githubstore.core.presentation.res.no_repositories_found
 import zed.rainxch.githubstore.core.presentation.res.open_github_link
 import zed.rainxch.githubstore.core.presentation.res.open_in_app
@@ -130,7 +142,7 @@ import zed.rainxch.core.domain.isDesktop
 fun SearchRoot(
     onNavigateBack: () -> Unit,
     onNavigateToDetails: (repoId: Long, owner: String, repo: String, sourceHost: String?) -> Unit,
-    onNavigateToDetailsFromLink: (owner: String, repo: String) -> Unit,
+    onNavigateToDetailsFromLink: (owner: String, repo: String, sourceHost: String?) -> Unit,
     onNavigateToDeveloperProfile: (username: String) -> Unit,
     viewModel: SearchViewModel = koinViewModel(),
 ) {
@@ -147,7 +159,7 @@ fun SearchRoot(
             }
 
             is SearchEvent.NavigateToRepo -> {
-                onNavigateToDetailsFromLink(event.owner, event.repo)
+                onNavigateToDetailsFromLink(event.owner, event.repo, event.sourceHost)
             }
         }
     }
@@ -372,7 +384,7 @@ fun SearchScreen(
                     ClipboardBanner(
                         links = state.clipboardLinks,
                         onOpenLink = { link ->
-                            onAction(SearchAction.OpenGithubLink(link.owner, link.repo))
+                            onAction(SearchAction.OpenGithubLink(link.owner, link.repo, link.sourceHost))
                         },
                         onDismiss = {
                             onAction(SearchAction.DismissClipboardBanner)
@@ -388,7 +400,7 @@ fun SearchScreen(
                     DetectedLinksSection(
                         links = state.detectedLinks,
                         onOpenLink = { link ->
-                            onAction(SearchAction.OpenGithubLink(link.owner, link.repo))
+                            onAction(SearchAction.OpenGithubLink(link.owner, link.repo, link.sourceHost))
                         },
                     )
                 }
@@ -488,11 +500,52 @@ fun SearchScreen(
                                     role = KomiTextRole.Body,
                                 )
 
-                                if (state.passthroughAttempted != true) {
+                                // No explore endpoint exists for Codeberg or custom
+                                // Forgejo hosts; hiding the button keeps GitHub
+                                // results out of a Forgejo filtered list.
+                                if (state.passthroughAttempted != true &&
+                                    state.selectedSource.supportsExplore
+                                ) {
                                     Spacer(Modifier.height(8.dp))
                                     ExploreFromGithubButton(
                                         status = state.exploreStatus,
                                         onExplore = { onAction(SearchAction.ExploreFromGithub) },
+                                        isGitLab = state.selectedSource == SearchSourceUi.GitLab,
+                                        isGitCode = state.selectedSource == SearchSourceUi.GitCode,
+                                        isGitee = state.selectedSource == SearchSourceUi.Gitee,
+                                        showGitlabTokenHint = !state.hasGitlabToken,
+                                        showGiteeTokenHint = !state.hasGiteeToken,
+                                    )
+                                }
+
+                                // The explore button already renders the token hint
+                                // in its EXHAUSTED state, so the standalone hint
+                                // only shows while the button does not.
+                                if (state.selectedSource == SearchSourceUi.GitLab &&
+                                    !state.hasGitlabToken &&
+                                    state.exploreStatus != SearchState.ExploreStatus.EXHAUSTED
+                                ) {
+                                    Spacer(Modifier.height(8.dp))
+                                    KomiText(
+                                        text = stringResource(Res.string.gitlab_token_hint),
+                                        role = KomiTextRole.Body,
+                                        color = LocalPersonality.current.colors.outline,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 32.dp),
+                                    )
+                                }
+
+                                if (state.selectedSource == SearchSourceUi.Gitee &&
+                                    !state.hasGiteeToken &&
+                                    state.exploreStatus != SearchState.ExploreStatus.EXHAUSTED
+                                ) {
+                                    Spacer(Modifier.height(8.dp))
+                                    KomiText(
+                                        text = stringResource(Res.string.gitee_token_hint),
+                                        role = KomiTextRole.Body,
+                                        color = LocalPersonality.current.colors.outline,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 32.dp),
                                     )
                                 }
                             }
@@ -635,11 +688,20 @@ fun SearchScreen(
                                     }
                                 }
 
-                                if (!state.isLoading && !state.isLoadingMore && state.query.isNotBlank()) {
+                                if (!state.isLoading &&
+                                    !state.isLoadingMore &&
+                                    state.query.isNotBlank() &&
+                                    state.selectedSource.supportsExplore
+                                ) {
                                     item(span = StaggeredGridItemSpan.FullLine) {
                                         ExploreFromGithubButton(
                                             status = state.exploreStatus,
                                             onExplore = { onAction(SearchAction.ExploreFromGithub) },
+                                            isGitLab = state.selectedSource == SearchSourceUi.GitLab,
+                                            isGitCode = state.selectedSource == SearchSourceUi.GitCode,
+                                            isGitee = state.selectedSource == SearchSourceUi.Gitee,
+                                            showGitlabTokenHint = !state.hasGitlabToken,
+                                            showGiteeTokenHint = !state.hasGiteeToken,
                                         )
                                     }
                                 }
@@ -1005,6 +1067,11 @@ private fun ActiveFilterChip(
 private fun ExploreFromGithubButton(
     status: SearchState.ExploreStatus,
     onExplore: () -> Unit,
+    isGitLab: Boolean = false,
+    isGitCode: Boolean = false,
+    isGitee: Boolean = false,
+    showGitlabTokenHint: Boolean = false,
+    showGiteeTokenHint: Boolean = false,
 ) {
     Box(
         modifier = Modifier
@@ -1016,7 +1083,14 @@ private fun ExploreFromGithubButton(
             SearchState.ExploreStatus.IDLE -> {
                 KomiButton(
                     onClick = onExplore,
-                    label = stringResource(Res.string.fetch_more_from_github),
+                    label = stringResource(
+                        when {
+                            isGitLab -> Res.string.fetch_more_from_gitlab
+                            isGitCode -> Res.string.fetch_more_from_gitcode
+                            isGitee -> Res.string.fetch_more_from_gitee
+                            else -> Res.string.fetch_more_from_github
+                        },
+                    ),
                     variant = KomiButtonVariant.Outline,
                     leadingIcon = Icons.Outlined.TravelExplore,
                 )
@@ -1025,7 +1099,14 @@ private fun ExploreFromGithubButton(
             SearchState.ExploreStatus.LOADING -> {
                 KomiButton(
                     onClick = {},
-                    label = stringResource(Res.string.fetching_from_github),
+                    label = stringResource(
+                        when {
+                            isGitLab -> Res.string.fetching_from_gitlab
+                            isGitCode -> Res.string.fetching_from_gitcode
+                            isGitee -> Res.string.fetching_from_gitee
+                            else -> Res.string.fetching_from_github
+                        },
+                    ),
                     variant = KomiButtonVariant.Outline,
                     enabled = false,
                     loading = true,
@@ -1033,11 +1114,40 @@ private fun ExploreFromGithubButton(
             }
 
             SearchState.ExploreStatus.EXHAUSTED -> {
-                KomiText(
-                    text = stringResource(Res.string.no_more_github_results),
-                    role = KomiTextRole.Body,
-                    color = LocalPersonality.current.colors.outline,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    KomiText(
+                        text = stringResource(
+                            when {
+                                isGitLab -> Res.string.no_more_gitlab_results
+                                isGitCode -> Res.string.no_more_gitcode_results
+                                isGitee -> Res.string.no_more_gitee_results
+                                else -> Res.string.no_more_github_results
+                            },
+                        ),
+                        role = KomiTextRole.Body,
+                        color = LocalPersonality.current.colors.outline,
+                    )
+                    if (isGitLab && showGitlabTokenHint) {
+                        Spacer(Modifier.height(8.dp))
+                        KomiText(
+                            text = stringResource(Res.string.gitlab_token_hint),
+                            role = KomiTextRole.Body,
+                            color = LocalPersonality.current.colors.outline,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 32.dp),
+                        )
+                    }
+                    if (isGitee && showGiteeTokenHint) {
+                        Spacer(Modifier.height(8.dp))
+                        KomiText(
+                            text = stringResource(Res.string.gitee_token_hint),
+                            role = KomiTextRole.Body,
+                            color = LocalPersonality.current.colors.outline,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 32.dp),
+                        )
+                    }
+                }
             }
         }
     }

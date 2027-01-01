@@ -62,7 +62,7 @@ fun AboutRoot(
 
     LaunchedEffect(translateTo, state.readmeMarkdown.isNotBlank()) {
         if (translateTo != null && state.readmeMarkdown.isNotBlank()) {
-            viewModel.translate(translateTo)
+            viewModel.translate(translateTo, skipSameLanguage = true)
         }
     }
 

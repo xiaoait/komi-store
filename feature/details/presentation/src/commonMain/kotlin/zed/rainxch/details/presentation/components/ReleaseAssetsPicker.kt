@@ -260,6 +260,14 @@ private fun ReleaseAssetsItemsPicker(
                     .filterKeys { it != null }
                     .mapKeys { it.key!! }
             }
+            // Archives (.zip/.7z/.tar.gz) have no recognized platform.
+            // They still belong in the show-all list under Other instead
+            // of vanishing from the picker entirely.
+            val otherPlatformAssets = remember(crossPlatformAssets) {
+                crossPlatformAssets.filter {
+                    zed.rainxch.core.domain.utils.assetPlatformOf(it.name) == null
+                }
+            }
             val installableIds = remember(assetsList) {
                 assetsList.map { it.id }.toSet()
             }
@@ -286,7 +294,7 @@ private fun ReleaseAssetsItemsPicker(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
 
-                if (showAllPlatforms && groups.isNotEmpty()) {
+                if (showAllPlatforms && (groups.isNotEmpty() || otherPlatformAssets.isNotEmpty())) {
 
                     val sectionOrder =
                         listOf(
@@ -308,6 +316,26 @@ private fun ReleaseAssetsItemsPicker(
                                 isCurrentDevice = isCurrentDevice,
                                 installableIds = installableIds,
                                 assets = assets,
+                                selectedAsset = selectedAsset,
+                                pinnedVariant = pinnedVariant,
+                                variantStatuses = variantStatuses,
+                                onAssetClick = { asset ->
+                                    if (asset.id in installableIds) {
+                                        onSelect(asset)
+                                    } else {
+                                        onDownloadForTransfer(asset)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    if (otherPlatformAssets.isNotEmpty()) {
+                        item(key = "section-other") {
+                            PlatformSectionCard(
+                                platformLabel = stringResource(Res.string.platform_section_other),
+                                isCurrentDevice = false,
+                                installableIds = installableIds,
+                                assets = otherPlatformAssets,
                                 selectedAsset = selectedAsset,
                                 pinnedVariant = pinnedVariant,
                                 variantStatuses = variantStatuses,

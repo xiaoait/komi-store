@@ -60,4 +60,23 @@ sealed interface ExternalImportAction {
     data object OnAddManually : ExternalImportAction
 
     data object OnSkipLongScan : ExternalImportAction
+
+    data object OnBatchConfirmRequest : ExternalImportAction
+
+    data object OnBatchConfirmConfirmed : ExternalImportAction
+
+    data object OnBatchConfirmDismiss : ExternalImportAction
+
+    data class OnBlacklistSuggestion(
+        val packageName: String,
+        val suggestion: RepoSuggestionUi,
+    ) : ExternalImportAction
+
+    data object OnShowBlacklist : ExternalImportAction
+
+    data object OnDismissBlacklist : ExternalImportAction
+
+    data class OnRestoreBlacklistEntry(
+        val entry: String,
+    ) : ExternalImportAction
 }

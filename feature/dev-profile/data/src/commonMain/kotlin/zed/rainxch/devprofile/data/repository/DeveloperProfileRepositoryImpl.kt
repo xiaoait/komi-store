@@ -80,6 +80,47 @@ class DeveloperProfileRepositoryImpl(
         }
     }
 
+    override suspend fun getFollowList(
+        username: String,
+        followers: Boolean,
+    ): Result<List<zed.rainxch.devprofile.domain.model.FollowUser>> {
+        return withContext(Dispatchers.IO) {
+            try {
+                val kind = if (followers) "followers" else "following"
+                val users = mutableListOf<FollowUserDto>()
+                var page = 1
+                while (true) {
+                    val response =
+                        httpClient.get("/users/$username/$kind") {
+                            parameter("per_page", 100)
+                            parameter("page", page)
+                        }
+                    if (!response.status.isSuccess()) {
+                        return@withContext Result.failure(
+                            Exception("Failed to fetch $kind: ${response.status.value}"),
+                        )
+                    }
+                    val pageUsers: List<FollowUserDto> = response.body()
+                    if (pageUsers.isEmpty()) break
+                    users.addAll(pageUsers)
+                    if (pageUsers.size < 100) break
+                    page++
+                }
+                Result.success(
+                    users.map {
+                        zed.rainxch.devprofile.domain.model
+                            .FollowUser(it.login, it.avatarUrl)
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warn("Failed to fetch follow list for $username: ${e.message}")
+                Result.failure(e)
+            }
+        }
+    }
+
     override suspend fun getContributionCalendar(username: String): Result<ContributionCalendar> {
         return withContext(Dispatchers.IO) {
             try {
@@ -165,7 +206,9 @@ class DeveloperProfileRepositoryImpl(
 
                     if (pageRepos.isEmpty()) break
 
-                    allRepos.addAll(pageRepos.filter { !it.archived && !it.fork })
+                    // Keep forks/archived: public_repos counts them, hiding them made
+                    // an 11-repo profile show only 3.
+                    allRepos.addAll(pageRepos)
 
                     if (pageRepos.size < perPage) break
                     page++
@@ -353,3 +396,9 @@ class DeveloperProfileRepositoryImpl(
         val name: String,
     )
 }
+
+@Serializable
+private data class FollowUserDto(
+    val login: String,
+    @SerialName("avatar_url") val avatarUrl: String = "",
+)

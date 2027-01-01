@@ -165,6 +165,8 @@
 
     <string name="retry">إعادة المحاولة</string>
     <string name="no_description">لا يوجد وصف.</string>
+    <string name="description_translate_button">ترجمة</string>
+    <string name="description_show_original">إظهار الأصل</string>
     <string name="no_release_notes">لا توجد ملاحظات إصدار.</string>
     <string name="report_issue">الإبلاغ عن مشكلة</string>
 
@@ -214,8 +216,19 @@
     <string name="license">الترخيص</string>
     <string name="license_none">—</string>
     <string name="fetch_more_from_github">جلب المزيد من GitHub</string>
+    <string name="fetch_more_from_gitlab">جلب المزيد من GitLab</string>
+    <string name="fetch_more_from_gitcode">جلب المزيد من AtomGit</string>
+    <string name="fetch_more_from_gitee">جلب المزيد من Gitee</string>
     <string name="fetching_from_github">جارٍ الجلب من GitHub…</string>
+    <string name="fetching_from_gitlab">جارٍ الجلب من GitLab…</string>
+    <string name="fetching_from_gitcode">جارٍ الجلب من AtomGit…</string>
+    <string name="fetching_from_gitee">جارٍ الجلب من Gitee…</string>
     <string name="no_more_github_results">لا توجد نتائج أخرى على GitHub</string>
+    <string name="no_more_gitlab_results">لا توجد نتائج أخرى على GitLab</string>
+    <string name="no_more_gitcode_results">لا توجد نتائج أخرى على AtomGit</string>
+    <string name="no_more_gitee_results">لا توجد نتائج أخرى على Gitee</string>
+    <string name="gitlab_token_hint">يبحث GitLab المجهول عن أسماء المشاريع فقط ويفوّت المشاريع الصغيرة. أضف رمز GitLab في الإعدادات ← رموز الوصول لفتح البحث النصي الكامل.</string>
+    <string name="gitee_token_hint">يخفي Gitee الإصدارات عن الزوار المجهولين، لذا لا يمكن التحقق من مشاريع Gitee في البحث بعد. أضف رمز Gitee في الإعدادات ← رموز الوصول لفتح بحث Gitee وإصداراته.</string>
     <string name="explore_error">فشل الجلب من GitHub. حاول مرة أخرى.</string>
 
     <string name="architecture_compatible">متوافق مع المعمارية</string>
@@ -438,11 +451,11 @@
     <string name="translation_failed">فشلت الترجمة. يرجى المحاولة مرة أخرى.</string>
 
     <!-- Search - GitHub Link -->
-    <string name="open_github_link">فتح رابط GitHub</string>
-    <string name="clipboard_link_detected">تم اكتشاف رابط GitHub في الحافظة</string>
+    <string name="open_github_link">فتح رابط المستودع</string>
+    <string name="clipboard_link_detected">تم اكتشاف رابط مستودع في الحافظة</string>
     <string name="detected_links">الروابط المكتشفة</string>
     <string name="open_in_app">فتح في التطبيق</string>
-    <string name="no_github_link_in_clipboard">لم يتم العثور على رابط GitHub في الحافظة</string>
+    <string name="no_github_link_in_clipboard">لم يتم العثور على رابط مستودع في الحافظة</string>
 
     <string name="clear">مسح</string>
     <string name="show_password">إظهار كلمة المرور</string>
@@ -491,8 +504,8 @@
     <string name="link_app_title">ربط التطبيق بالمستودع</string>
     <string name="pick_installed_app">اختر تطبيقاً مثبتاً لربطه بمستودع GitHub</string>
     <string name="search_apps_hint">البحث عن التطبيقات…</string>
-    <string name="enter_repo_url">رابط مستودع GitHub</string>
-    <string name="repo_url_hint">github.com/owner/repo</string>
+    <string name="enter_repo_url">رابط المستودع</string>
+    <string name="repo_url_hint">github.com/owner/repo أو gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="validating_repo">جارٍ التحقق…</string>
     <string name="link_and_track">ربط وتتبع</string>
     <string name="checking_release">التحقق من آخر إصدار…</string>
@@ -507,7 +520,7 @@
     <string name="include_pre_releases_description">تشمل التطبيقات التي تتعقبها حديثاً إصدارات البيتا افتراضياً. التطبيقات المتعقَّبة مسبقاً تحتفظ بإعدادها الخاص (بدّله من شاشة التفاصيل).</string>
     <string name="confirm_uninstall_title">إلغاء تثبيت التطبيق؟</string>
     <string name="confirm_uninstall_message">هل أنت متأكد من إلغاء تثبيت %1$s؟ لا يمكن التراجع عن هذا الإجراء وقد تُفقد بيانات التطبيق.</string>
-    <string name="invalid_github_url">رابط GitHub غير صالح. استخدم التنسيق: github.com/owner/repo</string>
+    <string name="invalid_github_url">رابط مستودع غير صالح. استخدم التنسيق: github.com/owner/repo أو gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="repo_not_found">المستودع غير موجود: %1$s/%2$s</string>
     <string name="rate_limit_try_again">تم تجاوز حد طلبات GitHub API. حاول لاحقاً.</string>
     <string name="failed_to_link">فشل الربط: %1$s</string>
@@ -648,7 +661,7 @@
     <string name="installer_category_play_store">متجر Play</string>
     <string name="installer_category_system_update">تحديث النظام</string>
     <string name="link_smart_search_title">ابحث عن مستودع مطابق</string>
-    <string name="link_smart_search_searching">جارٍ البحث عن تطابق على GitHub…</string>
+    <string name="link_smart_search_searching">جارٍ البحث عن تطابق…</string>
     <string name="link_smart_search_no_matches">لم يتم العثور على تطابق تلقائي.</string>
     <string name="link_smart_search_failed">تعذّر البحث عن التطابقات.</string>
     <string name="link_smart_search_enter_manually">إدخال العنوان يدوياً</string>
@@ -692,6 +705,9 @@
     <string name="external_import_overflow_more">خيارات أخرى</string>
     <string name="external_import_overflow_skip_remaining">تخطي الباقي</string>
     <string name="external_import_progress_scanning">جارٍ فحص تطبيقاتك…</string>
+    <string name="external_import_progress_checked_count">تم فحص %1$d من %2$d تطبيق</string>
+    <string name="tweaks_sources_include_store_apps_title">تضمين التطبيقات المثبتة من المتجر في الفحص</string>
+    <string name="tweaks_sources_include_store_apps_body">افحص أيضًا التطبيقات المثبتة من Play وAurora وGalaxy ومتاجر الشركات المصنعة. قد تتكرر تذكيرات التحديث مع المتجر.</string>
     <string name="external_import_progress_auto_importing">جارٍ استيراد التطابقات…</string>
     <string name="external_import_progress_working">جارٍ العمل…</string>
     <plurals name="external_import_progress_subtitle_count">
@@ -870,7 +886,7 @@
     <string name="mirror_status_ok">%1$dms</string>
     <string name="mirror_status_degraded">%1$dms</string>
     <string name="mirror_status_down">(متوقف)</string>
-    <string name="mirror_status_unknown">?</string>
+    <string name="mirror_status_unknown">Not measured yet</string>
     <string name="mirror_custom_label">مرآة مخصصة…</string>
     <string name="mirror_custom_dialog_title">مرآة مخصصة</string>
     <string name="mirror_custom_dialog_hint">https://your-mirror.example/{url}</string>
@@ -1326,7 +1342,7 @@
     <string name="tweaks_privacy_clear_viewed_dialog_confirm">مسح</string>
     <string name="tweaks_privacy_clear_viewed_dialog_title">مسح سجل المشاهدة؟</string>
     <string name="tweaks_privacy_clear_viewed_title">مسح سجل المشاهدة</string>
-    <string name="tweaks_privacy_clipboard_body">عند نسخك لرابط من github.com أو codeberg.org، سنطلب منك فتحه.</string>
+    <string name="tweaks_privacy_clipboard_body">عند نسخك لرابط مستودع من GitHub أو GitLab أو AtomGit أو Gitee أو Codeberg أو Forgejo، سنطلب منك فتحه.</string>
     <string name="tweaks_privacy_clipboard_title">اكتشاف روابط المستودعات في الحافظة</string>
     <string name="tweaks_privacy_hidden_repos_body">المستودعات التي كتمتها من الموجَزات والبحث.</string>
     <string name="tweaks_privacy_hidden_repos_title">المستودعات المخفية</string>
@@ -1462,6 +1478,12 @@
     <string name="star_added">تم التمييز بنجمة</string>
     <string name="star_removed">تمت إزالة النجمة</string>
     <string name="star_sign_in_required">سجّل الدخول لتمييز المستودعات بنجمة.</string>
+    <string name="star_failed_auth">فشل التمييز بنجمة: انتهت الجلسة. سجّل الدخول إلى GitHub مجددًا وحاول مرة أخرى.</string>
+    <string name="star_failed_permission">فشل التمييز بنجمة: الرمز الحالي لا يملك صلاحية التمييز. تحقق من الصلاحيات أو سجّل الدخول مجددًا.</string>
+    <string name="star_failed_rate_limited">فشل التمييز بنجمة: تم بلوغ حد طلبات GitHub. حاول لاحقًا.</string>
+    <string name="star_failed_not_found">فشل التمييز بنجمة: المستودع غير موجود أو لا يمكن للرمز الحالي الوصول إليه. تحقق من صلاحيات الرمز أو سجّل الدخول مجددًا.</string>
+    <string name="star_failed_server">فشل التمييز بنجمة: خطأ في خادم GitHub. حاول لاحقًا.</string>
+    <string name="star_failed_network">فشل التمييز بنجمة: خطأ في الشبكة. تحقق من الاتصال وحاول مجددًا.</string>
 
     <!-- Repo interactions: comments -->
     <string name="repo_pages_comment_hint">أضف تعليقاً…</string>
@@ -1518,6 +1540,12 @@
     <string name="feed_category_tools">الأدوات</string>
     <string name="feed_cd_profile">الملف الشخصي</string>
     <string name="feed_cd_search">البحث</string>
+    <string name="feed_cd_shuffle">خلط</string>
+    <string name="migrate_export">تصدير بيانات الترحيل</string>
+    <string name="migrate_import">استيراد بيانات الترحيل</string>
+    <string name="migrate_export_done">تم تصدير بيانات الترحيل</string>
+    <string name="migrate_import_restarting">اكتمل الاستيراد، جارٍ إعادة التشغيل</string>
+    <string name="migrate_failed">فشل الترحيل</string>
     <string name="feed_empty_reset">إعادة تعيين الفلاتر</string>
     <string name="feed_empty_subtitle">لا توجد تطبيقات %1$s لـ %2$s بعد.</string>
     <string name="feed_empty_title">لا يوجد شيء هنا بعد</string>
@@ -1565,4 +1593,53 @@
     <string name="tweaks_diagnostics_share_action">مشاركة</string>
     <string name="tweaks_diagnostics_warning">تبقى السجلات على هذا الجهاز وقد تحتوي على بيانات التطبيق. لا يُرفع أي شيء تلقائيًا.</string>
     <string name="tweaks_diagnostics_share_error">تعذّر تجهيز سجلات التشخيص</string>
+    <string name="releases_rate_limited">تم تقييد طلبات الإصدارات</string>
+    <string name="releases_rate_limited_description">هذه المنصة تحد من طلبات الإصدارات حاليا. حاول مرة أخرى بعد بضع دقائق.</string>
+    <string name="releases_rate_limited_token_hint">هذه المنصة تحد من طلبات الإصدارات المجهولة. أضف رمزا لهذه المنصة في الإعدادات لاستخدام حصتك الخاصة، أو حاول لاحقا.</string>
+    <string name="releases_auth_failed">تم رفض الرمز</string>
+    <string name="releases_auth_failed_description">رفضت هذه المنصة الرمز المحفوظ. تحقق من الرمز في الإعدادات وتأكد من صلاحيات قراءة المستخدم والمشروع.</string>
+    <string name="releases_not_found">المستودع غير موجود</string>
+    <string name="releases_not_found_description">تعذر على هذه المنصة العثور على هذا المستودع أو إصداراته. ربما أعيدت تسميته أو حذف.</string>
+    <string name="releases_rate_limited_retry">حاول مرة أخرى بعد %1$d ثانية.</string>
+    <string name="search_rate_limited">هذه المنصة تحد من طلبات البحث حاليا. حاول مرة أخرى بعد بضع دقائق.</string>
+    <string name="platform_section_other">أخرى</string>
+    <string name="mirror_auto_mode">Auto line selection</string>
+    <string name="mirror_auto_mode_sub">Measure real download speed, use the fastest line, switch when stalled. Off restores manual choice.</string>
+    <string name="mirror_speed_value">%1$s MB/s</string>
+    <string name="mirror_measure_speed">Measure download speed</string>
+    <string name="mirror_max_concurrent">Downloads at once</string>
+    <string name="mirror_max_concurrent_sub">%1$d at a time, tap to change</string>
+    <string name="mirror_fastest_chosen_speed">Switched to %1$s (%2$s MB/s).</string>
+    <string name="download_speed_eta">%1$s/s · %2$s left</string>
+    <string name="mirror_not_measured">Not measured yet</string>
+    <string name="mirror_unavailable">Unavailable</string>
+    <string name="mirror_auto_current">Auto currently uses %1$s. Tapping a line below turns auto off and uses that line.</string>
+    <string name="download_eta_calculating">جارٍ الحساب</string>
+    <string name="mirror_segment_threads">Segment threads</string>
+    <string name="mirror_segment_threads_auto">Auto (4 direct, 2 via mirror), tap to change</string>
+    <string name="mirror_segment_threads_sub">%1$d threads, tap to change</string>
+    <string name="mirror_race_mode">Race lines before download</string>
+    <string name="mirror_race_mode_sub">Small test download on each line first, then use the fastest</string>
+    <string name="external_import_batch_confirm_menu">Confirm clear matches</string>
+    <string name="external_import_batch_confirm_title">Confirm matches</string>
+    <string name="external_import_batch_confirm_body">Link %1$d apps whose top match is confident and clearly ahead? The rest stay for review.</string>
+    <string name="external_import_batch_confirm_action">Link %1$d</string>
+    <string name="external_import_blacklist_menu">Rejected matches</string>
+    <string name="external_import_blacklist_title">Rejected matches</string>
+    <string name="external_import_blacklist_empty">No rejected matches.</string>
+    <string name="external_import_blacklist_restore">Restore</string>
+    <string name="external_import_not_this_repo">Not this repo</string>
+    <string name="external_import_conflict_note">%1$s already linked to another app. Check before linking.</string>
+    <string name="external_import_cancel">Cancel</string>
+    <string name="details_wait_all_title">Wait for full details page</string>
+    <string name="details_wait_all_description">Show the details page only after releases, stats and README have all loaded</string>
+    <string name="dock_glass_title">Liquid glass dock</string>
+    <string name="dock_glass_description">Bottom dock style, applies immediately</string>
+    <string name="dock_glass_off">Original</string>
+    <string name="dock_glass_capsule">Floating capsule</string>
+    <string name="dock_glass_full_width">Full-width frosted</string>
+    <string name="dock_glass_slider">Liquid slider</string>
+    <string name="dock_glass_outline">Minimal outline</string>
+    <string name="dock_glass_transparency">Transparency</string>
+    <string name="dock_glass_blur">Blur</string>
 </resources>

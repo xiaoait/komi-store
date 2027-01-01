@@ -26,6 +26,7 @@ import zed.rainxch.core.presentation.components.discovery.DiscoveryFeedStatus
 import zed.rainxch.core.presentation.components.discovery.DiscoveryPlatformButton
 import zed.rainxch.core.presentation.components.discovery.DiscoveryPlatformPicker
 import zed.rainxch.core.presentation.components.discovery.DiscoverySearchButton
+import zed.rainxch.core.presentation.components.discovery.DiscoveryShuffleButton
 import zed.rainxch.core.presentation.components.overlays.KomiToastState
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
@@ -44,7 +45,7 @@ import zed.rainxch.home.presentation.model.toDiscoveryUi
 @Composable
 fun HomeRoot(
     onNavigateToSearch: () -> Unit,
-    onNavigateToDetails: (repoId: Long) -> Unit,
+    onNavigateToDetails: (repoId: Long, owner: String, repo: String, sourceHost: String?) -> Unit,
     viewModel: HomeViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -72,9 +73,22 @@ fun HomeRoot(
         listState = listState,
         onAction = { action ->
             when (action) {
-                HomeAction.OnSearchClick -> onNavigateToSearch()
-                is HomeAction.OnRepoClick -> onNavigateToDetails(action.repo.id)
-                else -> viewModel.onAction(action)
+                HomeAction.OnSearchClick -> {
+                    onNavigateToSearch()
+                }
+
+                is HomeAction.OnRepoClick -> {
+                    onNavigateToDetails(
+                        action.repo.id,
+                        action.repo.owner.login,
+                        action.repo.name,
+                        action.repo.sourceHost,
+                    )
+                }
+
+                else -> {
+                    viewModel.onAction(action)
+                }
             }
         },
     )
@@ -104,6 +118,7 @@ private fun HomeScreen(
                             if (LocalTabCardSlot.current == null) {
                                 DiscoverySearchButton(onClick = { onAction(HomeAction.OnSearchClick) })
                             }
+                            DiscoveryShuffleButton(onClick = { onAction(HomeAction.OnShuffle) })
                             DiscoveryPlatformButton(
                                 platform = state.selectedPlatform,
                                 onClick = { onAction(HomeAction.OnPlatformPopupOpen) },

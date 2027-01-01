@@ -19,11 +19,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
 import zed.rainxch.core.data.network.ProxyManager
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.settings.ProxyConfig
 import zed.rainxch.core.domain.model.settings.ProxyScope
 import zed.rainxch.core.domain.repository.ProxyRepository
+import zed.rainxch.core.data.secure.SettingKey
+import zed.rainxch.core.data.secure.SettingType
+import zed.rainxch.core.data.secure.exportSettings
+import zed.rainxch.core.data.secure.importSettings
 import zed.rainxch.core.data.secure.safeDelete
 import zed.rainxch.core.data.secure.safeGet
 import zed.rainxch.core.data.secure.safeGetFlow
@@ -238,6 +243,36 @@ class ProxyRepositoryImpl(
     private suspend fun writeUseMaster(scope: ProxyScope, useMaster: Boolean) {
         withContext(Dispatchers.IO) { ksafe.safePut(useMasterKeyFor(scope), useMaster) }
     }
+
+    override suspend fun exportSettings(): Map<String, JsonElement> {
+        migrationDeferred.await()
+        return ksafe.exportSettings(settingKeys())
+    }
+
+    override suspend fun importSettings(settings: Map<String, JsonElement>) {
+        migrationDeferred.await()
+        withContext(Dispatchers.IO) {
+            ksafe.importSettings(settingKeys(), settings)
+        }
+    }
+
+    private fun settingKeys(): List<SettingKey> =
+        buildList {
+            for (scope in ProxyScope.entries) {
+                val keys = keysFor(scope)
+                add(SettingKey(keys.type, SettingType.STRING))
+                add(SettingKey(keys.host, SettingType.STRING))
+                add(SettingKey(keys.port, SettingType.INT))
+                add(SettingKey(keys.username, SettingType.STRING))
+                add(SettingKey(keys.password, SettingType.STRING))
+                add(SettingKey(useMasterKeyFor(scope), SettingType.BOOLEAN))
+            }
+            add(SettingKey(MasterKeys.TYPE, SettingType.STRING))
+            add(SettingKey(MasterKeys.HOST, SettingType.STRING))
+            add(SettingKey(MasterKeys.PORT, SettingType.INT))
+            add(SettingKey(MasterKeys.USERNAME, SettingType.STRING))
+            add(SettingKey(MasterKeys.PASSWORD, SettingType.STRING))
+        }
 
     private suspend fun migrateIfNeeded() {
         if (migrated) return

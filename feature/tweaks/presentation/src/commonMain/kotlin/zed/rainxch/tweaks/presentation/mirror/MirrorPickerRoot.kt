@@ -25,14 +25,13 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import zed.rainxch.core.domain.model.mirror.MirrorConfig
 import zed.rainxch.core.domain.model.mirror.MirrorPreference
-import zed.rainxch.core.domain.model.mirror.MirrorStatus
 import zed.rainxch.core.domain.model.mirror.MirrorType
-import zed.rainxch.core.domain.model.mirror.fastestReleaseMirror
 import zed.rainxch.core.presentation.components.bars.KomiTopBar
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.inputs.KomiRadioButton
+import zed.rainxch.core.presentation.components.inputs.KomiSwitch
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
@@ -40,6 +39,21 @@ import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.host_tokens_title
+import zed.rainxch.githubstore.core.presentation.res.mirror_auto_mode
+import zed.rainxch.githubstore.core.presentation.res.mirror_auto_current
+import zed.rainxch.githubstore.core.presentation.res.mirror_auto_mode_sub
+import zed.rainxch.githubstore.core.presentation.res.mirror_not_measured
+import zed.rainxch.githubstore.core.presentation.res.mirror_unavailable
+import zed.rainxch.githubstore.core.presentation.res.mirror_speed_value
+import zed.rainxch.githubstore.core.presentation.res.mirror_measure_speed
+import zed.rainxch.githubstore.core.presentation.res.mirror_max_concurrent
+import zed.rainxch.githubstore.core.presentation.res.mirror_max_concurrent_sub
+import zed.rainxch.githubstore.core.presentation.res.mirror_segment_threads
+import zed.rainxch.githubstore.core.presentation.res.mirror_segment_threads_auto
+import zed.rainxch.githubstore.core.presentation.res.mirror_segment_threads_sub
+import zed.rainxch.githubstore.core.presentation.res.mirror_race_mode
+import zed.rainxch.githubstore.core.presentation.res.mirror_race_mode_sub
+import zed.rainxch.githubstore.core.presentation.res.mirror_fastest_chosen_speed
 import zed.rainxch.githubstore.core.presentation.res.mirror_custom_label
 import zed.rainxch.githubstore.core.presentation.res.mirror_fastest_badge
 import zed.rainxch.githubstore.core.presentation.res.mirror_fastest_chosen
@@ -98,9 +112,9 @@ fun MirrorPickerRoot(
                 coroutineScope.launch {
                     toastState.success(
                         getString(
-                            Res.string.mirror_fastest_chosen,
+                            Res.string.mirror_fastest_chosen_speed,
                             event.displayName,
-                            event.latencyMs
+                            event.speedLabel
                         )
                     )
                 }
@@ -129,7 +143,19 @@ fun MirrorPickerRoot(
         val colors = LocalPersonality.current.colors
         val official = state.mirrors.filter { it.type == MirrorType.OFFICIAL }
         val community = state.mirrors.filter { it.type == MirrorType.COMMUNITY }
-        val fastestMirrorId = fastestReleaseMirror(state.mirrors, state.measuredLatencies)?.first?.id
+        // Mirror: fastest means real download speed only. Latency used to
+        // crown a line that downloads at a crawl.
+        val fastestMirrorId =
+            state.speedBytesPerSecond.filterValues { it > 0 }.maxByOrNull { it.value }?.key
+        val autoCurrentName =
+            state.mirrors.firstOrNull { it.id == fastestMirrorId }?.name
+                ?: state.mirrors
+                    .firstOrNull {
+                        it.id != "direct" &&
+                            zed.rainxch.core.domain.model.mirror.TrafficKind.RELEASE_ASSET in
+                            it.trafficKinds
+                    }?.name
+                ?: "Direct GitHub"
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -150,6 +176,72 @@ fun MirrorPickerRoot(
                 TweaksDecorSlot.MirrorOfficial
             )
             SettingsGroup {
+                SettingsRow(
+                    title = stringResource(Res.string.mirror_auto_mode),
+                    subtitle =
+                        if (state.autoMode) {
+                            stringResource(Res.string.mirror_auto_current, autoCurrentName)
+                        } else {
+                            stringResource(Res.string.mirror_auto_mode_sub)
+                        },
+                    last = false,
+                    trailing = {
+                        KomiSwitch(
+                            checked = state.autoMode,
+                            onCheckedChange = {
+                                viewModel.onAction(MirrorPickerAction.OnAutoModeChanged(it))
+                            },
+                        )
+                    },
+                )
+                SettingsRow(
+                    title = stringResource(Res.string.mirror_measure_speed),
+                    subtitle = stringResource(
+                        if (state.isMeasuringSpeeds) {
+                            Res.string.mirror_measuring
+                        } else {
+                            Res.string.mirror_pick_fastest_sub
+                        },
+                    ),
+                    last = false,
+                    onClick = { viewModel.onAction(MirrorPickerAction.OnMeasureSpeeds) },
+                )
+                SettingsRow(
+                    title = stringResource(Res.string.mirror_max_concurrent),
+                    subtitle = stringResource(
+                        Res.string.mirror_max_concurrent_sub,
+                        state.maxConcurrentDownloads,
+                    ),
+                    last = false,
+                    onClick = { viewModel.onAction(MirrorPickerAction.OnCycleMaxConcurrent) },
+                )
+                SettingsRow(
+                    title = stringResource(Res.string.mirror_segment_threads),
+                    subtitle =
+                        if (state.segmentThreads == 0) {
+                            stringResource(Res.string.mirror_segment_threads_auto)
+                        } else {
+                            stringResource(
+                                Res.string.mirror_segment_threads_sub,
+                                state.segmentThreads,
+                            )
+                        },
+                    last = false,
+                    onClick = { viewModel.onAction(MirrorPickerAction.OnCycleSegmentThreads) },
+                )
+                SettingsRow(
+                    title = stringResource(Res.string.mirror_race_mode),
+                    subtitle = stringResource(Res.string.mirror_race_mode_sub),
+                    last = false,
+                    trailing = {
+                        KomiSwitch(
+                            checked = state.raceMode,
+                            onCheckedChange = {
+                                viewModel.onAction(MirrorPickerAction.OnRaceModeChanged(it))
+                            },
+                        )
+                    },
+                )
                 SettingsRow(
                     title = stringResource(Res.string.mirror_pick_fastest),
                     subtitle =
@@ -177,6 +269,7 @@ fun MirrorPickerRoot(
                     MirrorSettingsRow(
                         mirror = mirror,
                         measuredMs = state.measuredLatencies[mirror.id],
+                        speedBps = state.speedBytesPerSecond[mirror.id],
                         isFastest = fastestMirrorId == mirror.id,
                         selected = isMirrorSelected(mirror, state.preference),
                         last = index == official.lastIndex,
@@ -194,6 +287,7 @@ fun MirrorPickerRoot(
                     MirrorSettingsRow(
                         mirror = mirror,
                         measuredMs = state.measuredLatencies[mirror.id],
+                        speedBps = state.speedBytesPerSecond[mirror.id],
                         isFastest = fastestMirrorId == mirror.id,
                         selected = isMirrorSelected(mirror, state.preference),
                         last = false,
@@ -249,37 +343,28 @@ fun MirrorPickerRoot(
 private fun MirrorSettingsRow(
     mirror: MirrorConfig,
     measuredMs: Int?,
+    speedBps: Long? = null,
     isFastest: Boolean,
     selected: Boolean,
     last: Boolean,
     onClick: () -> Unit,
 ) {
-    val label =
-        when (mirror.status) {
-            MirrorStatus.OK -> mirror.latencyMs?.let {
-                stringResource(
-                    Res.string.mirror_status_ok,
-                    it
-                )
-            }
-
-            MirrorStatus.DEGRADED -> mirror.latencyMs?.let {
-                stringResource(
-                    Res.string.mirror_status_degraded,
-                    it
-                )
-            }
-
-            MirrorStatus.DOWN -> stringResource(Res.string.mirror_status_down)
-            MirrorStatus.UNKNOWN -> stringResource(Res.string.mirror_status_unknown)
-        }
     val title =
         if (isFastest) {
             stringResource(Res.string.mirror_fastest_badge, mirror.name)
         } else {
             mirror.name
         }
-    val subtitle = measuredMs?.let { stringResource(Res.string.mirror_latency_local, it) } ?: label
+    val speedLabel =
+        when {
+            speedBps == null -> stringResource(Res.string.mirror_not_measured)
+            speedBps <= 0L -> stringResource(Res.string.mirror_unavailable)
+            else -> stringResource(Res.string.mirror_speed_value, formatMbps(speedBps))
+        }
+    val subtitle =
+        measuredMs?.let {
+            speedLabel + " · " + stringResource(Res.string.mirror_latency_local, it)
+        } ?: speedLabel
     SettingsRow(
         title = title,
         subtitle = subtitle,

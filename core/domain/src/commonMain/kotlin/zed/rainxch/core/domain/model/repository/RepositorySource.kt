@@ -10,4 +10,16 @@ sealed interface RepositorySource {
     data class Forgejo(
         override val host: String,
     ) : RepositorySource
+
+    data class GitLab(
+        override val host: String,
+    ) : RepositorySource
+
+    data class GitCode(
+        override val host: String,
+    ) : RepositorySource
+
+    data class Gitee(
+        override val host: String,
+    ) : RepositorySource
 }

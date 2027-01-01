@@ -100,6 +100,7 @@ import zed.rainxch.core.presentation.utils.contentWidthCap
 import zed.rainxch.core.presentation.utils.isPullToRefreshSupported
 import zed.rainxch.core.presentation.utils.rememberIconSeedColor
 import zed.rainxch.details.presentation.components.ApkInspectSheet
+import zed.rainxch.details.presentation.components.AppHeader
 import zed.rainxch.details.presentation.components.PlatformHandoffSheet
 import zed.rainxch.details.presentation.components.sections.about
 import zed.rainxch.details.presentation.components.sections.header
@@ -565,11 +566,37 @@ fun DetailsScreen(
         toastState = toastState
     ) { innerPadding ->
         if (state.isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                KomiLoadingIndicator()
+            // Seed header stays on screen while waiting, never a black
+            // page with only a spinner.
+            val seedRepo = state.repository
+            if (seedRepo != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    AppHeader(
+                        author = state.userProfile,
+                        repository = seedRepo,
+                        release = null,
+                        installedApp = null,
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        KomiLoadingIndicator()
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    KomiLoadingIndicator()
+                }
             }
 
             return@KomiScaffold

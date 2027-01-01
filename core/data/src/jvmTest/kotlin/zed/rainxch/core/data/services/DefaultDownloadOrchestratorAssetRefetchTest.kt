@@ -381,6 +381,7 @@ class DefaultDownloadOrchestratorAssetRefetchTest {
             suggestedFileName: String?,
             bypassMirror: Boolean,
             identity: AssetIdentity?,
+            segmentUrls: List<String>,
         ): Flow<DownloadProgress> = error("the direct fallback is not part of these paths")
 
         override suspend fun discardPartial(fileName: String): Boolean = false

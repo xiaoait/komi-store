@@ -7,6 +7,9 @@ sealed interface ExternalImportEvent {
 
     data class NavigateToDetails(
         val repoId: Long,
+        val owner: String,
+        val repo: String,
+        val sourceHost: String?,
     ) : ExternalImportEvent
 
     data object NavigateBack : ExternalImportEvent

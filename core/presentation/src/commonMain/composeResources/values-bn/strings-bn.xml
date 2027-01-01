@@ -144,6 +144,8 @@
 
     <string name="retry">পুনরায় চেষ্টা করুন</string>
     <string name="no_description">কোনো বিবরণ দেওয়া হয়নি।</string>
+    <string name="description_translate_button">অনুবাদ</string>
+    <string name="description_show_original">মূল দেখান</string>
     <string name="no_release_notes">কোনো রিলিজ নোট নেই।</string>
     <string name="report_issue">সমস্যা রিপোর্ট করুন</string>
 
@@ -181,8 +183,19 @@
     <string name="license">লাইসেন্স</string>
     <string name="license_none">—</string>
     <string name="fetch_more_from_github">GitHub থেকে আরও আনুন</string>
+    <string name="fetch_more_from_gitlab">GitLab থেকে আরও আনুন</string>
+    <string name="fetch_more_from_gitcode">AtomGit থেকে আরও আনুন</string>
+    <string name="fetch_more_from_gitee">Gitee থেকে আরও আনুন</string>
     <string name="fetching_from_github">GitHub থেকে আনা হচ্ছে…</string>
+    <string name="fetching_from_gitlab">GitLab থেকে আনা হচ্ছে…</string>
+    <string name="fetching_from_gitcode">AtomGit থেকে আনা হচ্ছে…</string>
+    <string name="fetching_from_gitee">Gitee থেকে আনা হচ্ছে…</string>
     <string name="no_more_github_results">GitHub-এ আর ফলাফল নেই</string>
+    <string name="no_more_gitlab_results">GitLab-এ আর ফলাফল নেই</string>
+    <string name="no_more_gitcode_results">AtomGit-এ আর ফলাফল নেই</string>
+    <string name="no_more_gitee_results">Gitee-এ আর ফলাফল নেই</string>
+    <string name="gitlab_token_hint">বেনামী GitLab অনুসন্ধান শুধু প্রকল্পের নাম মেলায় এবং ছোট প্রকল্প মিস করে। সম্পূর্ণ-পাঠ্য অনুসন্ধান আনলক করতে সেটিংস → অ্যাক্সেস টোকেন-এ একটি GitLab টোকেন যোগ করুন।</string>
+    <string name="gitee_token_hint">Gitee বেনামীদের কাছে রিলিজ লুকিয়ে রাখে, তাই অনুসন্ধানে Gitee প্রকল্প যাচাই করা যায় না। Gitee অনুসন্ধান ও রিলিজ আনলক করতে সেটিংস → অ্যাক্সেস টোকেন-এ একটি Gitee টোকেন যোগ করুন।</string>
     <string name="explore_error">GitHub থেকে আনতে ব্যর্থ। আবার চেষ্টা করুন।</string>
 
     <string name="architecture_compatible">আর্কিটেকচার উপযোগী</string>
@@ -432,11 +445,11 @@
     <string name="search_language">ভাষা খুঁজুন</string>
     <string name="translation_failed">অনুবাদ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।</string>
 
-    <string name="open_github_link">GitHub লিংক খুলুন</string>
-    <string name="clipboard_link_detected">ক্লিপবোর্ডে GitHub লিংক পাওয়া গেছে</string>
+    <string name="open_github_link">রিপোজিটরি লিংক খুলুন</string>
+    <string name="clipboard_link_detected">ক্লিপবোর্ডে রিপোজিটরি লিংক পাওয়া গেছে</string>
     <string name="detected_links">সনাক্তকৃত লিংক</string>
     <string name="open_in_app">অ্যাপে খুলুন</string>
-    <string name="no_github_link_in_clipboard">ক্লিপবোর্ডে কোনো GitHub লিংক পাওয়া যায়নি</string>
+    <string name="no_github_link_in_clipboard">ক্লিপবোর্ডে কোনো রিপোজিটরি লিংক পাওয়া যায়নি</string>
 
     <string name="clear">পরিষ্কার করুন</string>
     <string name="show_password">পাসওয়ার্ড দেখান</string>
@@ -485,8 +498,8 @@
     <string name="link_app_title">অ্যাপ রিপোজিটরিতে লিঙ্ক করুন</string>
     <string name="pick_installed_app">GitHub রিপোজিটরিতে লিঙ্ক করতে একটি ইনস্টল করা অ্যাপ বেছে নিন</string>
     <string name="search_apps_hint">অ্যাপ খুঁজুন…</string>
-    <string name="enter_repo_url">GitHub রিপোজিটরি URL</string>
-    <string name="repo_url_hint">github.com/owner/repo</string>
+    <string name="enter_repo_url">রিপোজিটরি URL</string>
+    <string name="repo_url_hint">github.com/owner/repo অথবা gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="validating_repo">যাচাই হচ্ছে…</string>
     <string name="link_and_track">লিঙ্ক এবং ট্র্যাক করুন</string>
     <string name="checking_release">সর্বশেষ রিলিজ পরীক্ষা হচ্ছে…</string>
@@ -501,7 +514,7 @@
     <string name="include_pre_releases_description">নতুন ট্র্যাক করা অ্যাপ ডিফল্টভাবে বেটা বিল্ড অন্তর্ভুক্ত করবে। ইতিমধ্যে ট্র্যাক করা অ্যাপ তাদের নিজস্ব সেটিং রাখবে (অ্যাপের বিস্তারিত স্ক্রিনে পরিবর্তন করুন)।</string>
     <string name="confirm_uninstall_title">অ্যাপ আনইনস্টল করবেন?</string>
     <string name="confirm_uninstall_message">আপনি কি নিশ্চিত যে %1$s আনইনস্টল করতে চান? এই ক্রিয়া পূর্বাবস্থায় ফেরানো যাবে না এবং অ্যাপের ডেটা হারিয়ে যেতে পারে।</string>
-    <string name="invalid_github_url">অবৈধ GitHub URL। ফর্ম্যাট ব্যবহার করুন: github.com/owner/repo</string>
+    <string name="invalid_github_url">অবৈধ রিপোজিটরি URL। ফর্ম্যাট ব্যবহার করুন: github.com/owner/repo অথবা gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="repo_not_found">রিপোজিটরি পাওয়া যায়নি: %1$s/%2$s</string>
     <string name="rate_limit_try_again">GitHub API হার সীমা অতিক্রম করেছে। পরে আবার চেষ্টা করুন।</string>
     <string name="failed_to_link">লিঙ্ক করতে ব্যর্থ: %1$s</string>
@@ -642,7 +655,7 @@
     <string name="installer_category_play_store">Play Store</string>
     <string name="installer_category_system_update">সিস্টেম আপডেট</string>
     <string name="link_smart_search_title">মিলে যাওয়া রিপো খুঁজুন</string>
-    <string name="link_smart_search_searching">GitHub-এ মিল খোঁজা হচ্ছে…</string>
+    <string name="link_smart_search_searching">মিল খোঁজা হচ্ছে…</string>
     <string name="link_smart_search_no_matches">স্বয়ংক্রিয় মিল পাওয়া যায়নি।</string>
     <string name="link_smart_search_failed">মিল খোঁজা যায়নি।</string>
     <string name="link_smart_search_enter_manually">ম্যানুয়ালি URL দিন</string>
@@ -687,6 +700,9 @@
     <string name="external_import_overflow_more">আরও বিকল্প</string>
     <string name="external_import_overflow_skip_remaining">বাকিগুলো বাদ দিন</string>
     <string name="external_import_progress_scanning">আপনার অ্যাপ স্ক্যান করা হচ্ছে…</string>
+    <string name="external_import_progress_checked_count">%2$dটির মধ্যে %1$dটি অ্যাপ পরীক্ষা করা হয়েছে</string>
+    <string name="tweaks_sources_include_store_apps_title">স্ক্যানে স্টোর থেকে ইনস্টল করা অ্যাপ অন্তর্ভুক্ত করুন</string>
+    <string name="tweaks_sources_include_store_apps_body">Play, Aurora, Galaxy এবং OEM স্টোর থেকে ইনস্টল করা অ্যাপও স্ক্যান করুন। আপডেটের অনুস্মারক স্টোরের সঙ্গে ডুপ্লিকেট হতে পারে।</string>
     <string name="external_import_progress_auto_importing">মিল আমদানি করা হচ্ছে…</string>
     <string name="external_import_progress_working">কাজ চলছে…</string>
     <plurals name="external_import_progress_subtitle_count">
@@ -842,7 +858,7 @@
     <string name="mirror_status_ok">%1$dms</string>
     <string name="mirror_status_degraded">%1$dms</string>
     <string name="mirror_status_down">(বন্ধ)</string>
-    <string name="mirror_status_unknown">?</string>
+    <string name="mirror_status_unknown">Not measured yet</string>
     <string name="mirror_custom_label">কাস্টম মিরর…</string>
     <string name="mirror_custom_dialog_title">কাস্টম মিরর</string>
     <string name="mirror_custom_dialog_hint">https://your-mirror.example/{url}</string>
@@ -1290,7 +1306,7 @@
     <string name="tweaks_privacy_clear_viewed_dialog_confirm">পরিষ্কার করুন</string>
     <string name="tweaks_privacy_clear_viewed_dialog_title">দেখার ইতিহাস পরিষ্কার করবেন?</string>
     <string name="tweaks_privacy_clear_viewed_title">দেখার ইতিহাস পরিষ্কার করুন</string>
-    <string name="tweaks_privacy_clipboard_body">যখন আপনি একটি github.com বা codeberg.org লিংক কপি করবেন, আমরা সেটি খুলতে প্রম্পট করব।</string>
+    <string name="tweaks_privacy_clipboard_body">যখন আপনি একটি GitHub, GitLab, AtomGit, Gitee, Codeberg বা Forgejo রিপোজিটরি লিংক কপি করবেন, আমরা সেটি খুলতে প্রম্পট করব।</string>
     <string name="tweaks_privacy_clipboard_title">ক্লিপবোর্ডে রিপো লিংক সনাক্ত করুন</string>
     <string name="tweaks_privacy_hidden_repos_body">যেসব রিপো আপনি ফিড ও সার্চ থেকে মিউট করেছেন।</string>
     <string name="tweaks_privacy_hidden_repos_title">লুকানো রিপোজিটরি</string>
@@ -1418,6 +1434,12 @@
     <string name="star_added">স্টার করা হয়েছে</string>
     <string name="star_removed">স্টার সরানো হয়েছে</string>
     <string name="star_sign_in_required">রিপোজিটরি স্টার করতে সাইন ইন করুন।</string>
+    <string name="star_failed_auth">স্টার ব্যর্থ: সাইন-ইন মেয়াদ শেষ। GitHub-এ আবার সাইন ইন করে চেষ্টা করুন।</string>
+    <string name="star_failed_permission">স্টার ব্যর্থ: টোকেনের স্টার দেওয়ার অনুমতি নেই। অনুমতি দেখুন বা আবার সাইন ইন করুন।</string>
+    <string name="star_failed_rate_limited">স্টার ব্যর্থ: GitHub অনুরোধের সীমা পূর্ণ। পরে চেষ্টা করুন।</string>
+    <string name="star_failed_not_found">স্টার ব্যর্থ: রিপোজিটরি পাওয়া যায়নি বা বর্তমান টোকেনের অ্যাক্সেস নেই। টোকেনের অনুমতি দেখুন বা আবার সাইন ইন করুন।</string>
+    <string name="star_failed_server">স্টার ব্যর্থ: GitHub সার্ভার ত্রুটি। পরে চেষ্টা করুন।</string>
+    <string name="star_failed_network">স্টার ব্যর্থ: নেটওয়ার্ক ত্রুটি। সংযোগ দেখে আবার চেষ্টা করুন।</string>
 
     <!-- Repo interactions: comments -->
     <string name="repo_pages_comment_hint">একটি মন্তব্য যোগ করুন…</string>
@@ -1473,6 +1495,12 @@
     <string name="feed_category_tools">টুলস</string>
     <string name="feed_cd_profile">প্রোফাইল</string>
     <string name="feed_cd_search">অনুসন্ধান</string>
+    <string name="feed_cd_shuffle">এলোমেলো করুন</string>
+    <string name="migrate_export">মাইগ্রেশন ডেটা রপ্তানি করুন</string>
+    <string name="migrate_import">মাইগ্রেশন ডেটা আমদানি করুন</string>
+    <string name="migrate_export_done">মাইগ্রেশন ডেটা রপ্তানি হয়েছে</string>
+    <string name="migrate_import_restarting">আমদানি সম্পন্ন, পুনরায় চালু হচ্ছে</string>
+    <string name="migrate_failed">মাইগ্রেশন ব্যর্থ হয়েছে</string>
     <string name="feed_empty_reset">ফিল্টার রিসেট করুন</string>
     <string name="feed_empty_subtitle">%2$s এর জন্য এখনো কোনো %1$s অ্যাপ নেই।</string>
     <string name="feed_empty_title">এখানে এখনো কিছু নেই</string>
@@ -1520,4 +1548,53 @@
     <string name="tweaks_diagnostics_share_action">শেয়ার</string>
     <string name="tweaks_diagnostics_warning">লগগুলো এই ডিভাইসেই থাকে এবং অ্যাপের ডেটা থাকতে পারে। স্বয়ংক্রিয়ভাবে কিছু আপলোড হয় না।</string>
     <string name="tweaks_diagnostics_share_error">ডায়াগনস্টিক লগ প্রস্তুত করা যায়নি</string>
+    <string name="releases_rate_limited">রিলিজের অনুরোধ সীমিত</string>
+    <string name="releases_rate_limited_description">এই প্ল্যাটফর্ম এখন রিলিজের অনুরোধ সীমিত করছে। কয়েক মিনিট পরে আবার চেষ্টা করুন।</string>
+    <string name="releases_rate_limited_token_hint">এই প্ল্যাটফর্ম বেনামি রিলিজের অনুরোধ সীমিত করছে। নিজের কোটা ব্যবহার করতে সেটিংসে এই প্ল্যাটফর্মের জন্য একটি টোকেন যোগ করুন, অথবা পরে চেষ্টা করুন।</string>
+    <string name="releases_auth_failed">টোকেন প্রত্যাখ্যাত</string>
+    <string name="releases_auth_failed_description">এই প্ল্যাটফর্ম সংরক্ষিত টোকেন প্রত্যাখ্যান করেছে। সেটিংসে টোকেন পরীক্ষা করুন এবং ব্যবহারকারী ও প্রকল্প পঠন অনুমতি নিশ্চিত করুন।</string>
+    <string name="releases_not_found">রিপোজিটরি পাওয়া যায়নি</string>
+    <string name="releases_not_found_description">এই প্ল্যাটফর্ম এই রিপোজিটরি বা এর রিলিজ খুঁজে পায়নি। নাম বদল বা মুছে ফেলা হতে পারে।</string>
+    <string name="releases_rate_limited_retry">%1$d সেকেন্ড পরে আবার চেষ্টা করুন।</string>
+    <string name="search_rate_limited">এই প্ল্যাটফর্ম এখন অনুসন্ধানের অনুরোধ সীমিত করছে। কয়েক মিনিট পরে আবার চেষ্টা করুন।</string>
+    <string name="platform_section_other">অন্যান্য</string>
+    <string name="mirror_auto_mode">Auto line selection</string>
+    <string name="mirror_auto_mode_sub">Measure real download speed, use the fastest line, switch when stalled. Off restores manual choice.</string>
+    <string name="mirror_speed_value">%1$s MB/s</string>
+    <string name="mirror_measure_speed">Measure download speed</string>
+    <string name="mirror_max_concurrent">Downloads at once</string>
+    <string name="mirror_max_concurrent_sub">%1$d at a time, tap to change</string>
+    <string name="mirror_fastest_chosen_speed">Switched to %1$s (%2$s MB/s).</string>
+    <string name="download_speed_eta">%1$s/s · %2$s left</string>
+    <string name="mirror_not_measured">Not measured yet</string>
+    <string name="mirror_unavailable">Unavailable</string>
+    <string name="mirror_auto_current">Auto currently uses %1$s. Tapping a line below turns auto off and uses that line.</string>
+    <string name="download_eta_calculating">হিসাব করা হচ্ছে</string>
+    <string name="mirror_segment_threads">Segment threads</string>
+    <string name="mirror_segment_threads_auto">Auto (4 direct, 2 via mirror), tap to change</string>
+    <string name="mirror_segment_threads_sub">%1$d threads, tap to change</string>
+    <string name="mirror_race_mode">Race lines before download</string>
+    <string name="mirror_race_mode_sub">Small test download on each line first, then use the fastest</string>
+    <string name="external_import_batch_confirm_menu">Confirm clear matches</string>
+    <string name="external_import_batch_confirm_title">Confirm matches</string>
+    <string name="external_import_batch_confirm_body">Link %1$d apps whose top match is confident and clearly ahead? The rest stay for review.</string>
+    <string name="external_import_batch_confirm_action">Link %1$d</string>
+    <string name="external_import_blacklist_menu">Rejected matches</string>
+    <string name="external_import_blacklist_title">Rejected matches</string>
+    <string name="external_import_blacklist_empty">No rejected matches.</string>
+    <string name="external_import_blacklist_restore">Restore</string>
+    <string name="external_import_not_this_repo">Not this repo</string>
+    <string name="external_import_conflict_note">%1$s already linked to another app. Check before linking.</string>
+    <string name="external_import_cancel">Cancel</string>
+    <string name="details_wait_all_title">Wait for full details page</string>
+    <string name="details_wait_all_description">Show the details page only after releases, stats and README have all loaded</string>
+    <string name="dock_glass_title">Liquid glass dock</string>
+    <string name="dock_glass_description">Bottom dock style, applies immediately</string>
+    <string name="dock_glass_off">Original</string>
+    <string name="dock_glass_capsule">Floating capsule</string>
+    <string name="dock_glass_full_width">Full-width frosted</string>
+    <string name="dock_glass_slider">Liquid slider</string>
+    <string name="dock_glass_outline">Minimal outline</string>
+    <string name="dock_glass_transparency">Transparency</string>
+    <string name="dock_glass_blur">Blur</string>
 </resources>

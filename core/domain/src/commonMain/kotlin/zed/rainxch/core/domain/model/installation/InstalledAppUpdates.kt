@@ -273,8 +273,16 @@ fun InstalledApp.tagForObservedBuild(
         latestVersionCode != null && latestVersionCode > 0L && versionCode == latestVersionCode
     val nameProvesSnapshot =
         versionName != null &&
-            VersionMath.versionsReconcilable(versionName, snapshotTag) &&
-            VersionMath.isSameVersion(versionName, snapshotTag)
+            (
+                (
+                    VersionMath.versionsReconcilable(versionName, snapshotTag) &&
+                        VersionMath.isSameVersion(versionName, snapshotTag)
+                ) ||
+                    (
+                        !VersionMath.versionsReconcilable(versionName, snapshotTag) &&
+                            VersionMath.numericCoresEqual(versionName, snapshotTag)
+                    )
+            )
     return if (codeProvesSnapshot || nameProvesSnapshot) snapshotTag else installedVersion
 }
 

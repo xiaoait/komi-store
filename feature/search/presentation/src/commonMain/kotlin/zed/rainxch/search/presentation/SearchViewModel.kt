@@ -7,10 +7,8 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -21,13 +19,12 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import org.jetbrains.compose.resources.getString
 import zed.rainxch.core.domain.helpers.ClipboardHelper
 import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.isDesktop
 import zed.rainxch.core.domain.logging.KomiStoreLogger
+import zed.rainxch.core.domain.model.account.HostNames
 import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
 import zed.rainxch.core.domain.model.error.RateLimitException
 import zed.rainxch.core.domain.model.installation.hasActualUpdate
@@ -37,6 +34,7 @@ import zed.rainxch.core.domain.model.system.Platform
 import zed.rainxch.core.domain.repository.BrowseFilterStore
 import zed.rainxch.core.domain.repository.FavouritesRepository
 import zed.rainxch.core.domain.repository.HiddenReposRepository
+import zed.rainxch.core.domain.repository.HostTokenRepository
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.repository.SeenReposRepository
 import zed.rainxch.core.domain.repository.StarredRepository
@@ -46,6 +44,7 @@ import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
 import zed.rainxch.core.presentation.model.DiscoveryRepositoryUi
 import zed.rainxch.core.presentation.utils.toUi
 import zed.rainxch.details.domain.repository.TranslationRepository
+import zed.rainxch.details.domain.util.CardDescriptionTranslator
 import zed.rainxch.domain.repository.SearchHistoryRepository
 import zed.rainxch.domain.repository.SearchRepository
 import zed.rainxch.githubstore.core.presentation.res.Res
@@ -56,12 +55,15 @@ import zed.rainxch.githubstore.core.presentation.res.no_github_link_in_clipboard
 import zed.rainxch.githubstore.core.presentation.res.rate_limit_exceeded
 import zed.rainxch.githubstore.core.presentation.res.rate_limit_exceeded_retry_in
 import zed.rainxch.githubstore.core.presentation.res.search_failed
+import zed.rainxch.githubstore.core.presentation.res.search_rate_limited
 import zed.rainxch.search.presentation.mappers.toDomain
 import zed.rainxch.search.presentation.model.ProgrammingLanguageUi
 import zed.rainxch.search.presentation.model.SearchSourceUi
 import zed.rainxch.search.presentation.model.SortByUi
 import zed.rainxch.search.presentation.utils.isEntirelyGithubUrls
 import zed.rainxch.search.presentation.utils.parseGithubUrls
+import kotlin.time.ExperimentalTime
+import kotlin.time.TimeSource
 
 class SearchViewModel(
     private val searchRepository: SearchRepository,
@@ -80,15 +82,29 @@ class SearchViewModel(
     private val userSessionRepository: UserSessionRepository,
     private val hiddenReposRepository: HiddenReposRepository,
     private val browseFilterStore: BrowseFilterStore,
+    private val hostTokenRepository: HostTokenRepository,
     private val initialPlatform: DiscoveryPlatform? = null,
 ) : ViewModel() {
     private var hasLoadedInitialData = false
     private var currentSearchJob: Job? = null
-    private var descriptionTranslationJob: Job? = null
-    private val translatedDescriptions = mutableMapOf<Long, String>()
-    private val originalDescriptions = mutableMapOf<Long, String>()
+    private var customForgeHosts: Set<String> = emptySet()
+    private val cardTranslator =
+        CardDescriptionTranslator(
+            scope = viewModelScope,
+            surface = "search",
+            tweaksRepository = tweaksRepository,
+            translationRepository = translationRepository,
+            logger = logger,
+            cards = {
+                _state.value.repositories.map { it.repository.id to it.repository.description }
+            },
+            apply = { applyTranslations() },
+        )
     private var currentPage = 1
     private var explorePage = 1
+    private var exploreGitlabPage = 1
+    private var exploreGitcodePage = 1
+    private var exploreGiteePage = 1
     private var lastExploreQuery = ""
 
     @Volatile
@@ -98,7 +114,6 @@ class SearchViewModel(
 
     companion object {
         private const val MIN_QUERY_LENGTH = 2
-        private const val MAX_CONCURRENT_TRANSLATIONS = 4
     }
 
     private val _state = MutableStateFlow(SearchState())
@@ -118,12 +133,13 @@ class SearchViewModel(
                     observeStarredRepos()
                     observeSeenRepos()
                     observeHiddenRepos()
+                    observeForgeTokens()
                     observeHideSeenEnabled()
                     observeRepoGridLayout()
                     observeCustomForgeHosts()
                     observeClipboardSetting()
                     observeSearchHistory()
-                    observeAutoTranslateSetting()
+                    cardTranslator.observeSetting()
                     checkClipboardForLinks()
                     if (isDesktop()) observeBrowseFilter()
 
@@ -204,11 +220,25 @@ class SearchViewModel(
     private fun observeCustomForgeHosts() {
         viewModelScope.launch {
             tweaksRepository.getCustomForgeHosts().collect { hosts ->
-                val base = listOf(SearchSourceUi.GitHub, SearchSourceUi.Codeberg)
+                customForgeHosts = hosts
+                val base =
+                    listOf(
+                        SearchSourceUi.GitHub,
+                        SearchSourceUi.GitLab,
+                        SearchSourceUi.GitCode,
+                        SearchSourceUi.Gitee,
+                        SearchSourceUi.Codeberg,
+                    )
                 val extra =
                     hosts
-                        .filter { it.isNotBlank() && !it.equals("codeberg.org", ignoreCase = true) }
-                        .sorted()
+                        .filter {
+                            it.isNotBlank() &&
+                                !it.equals("codeberg.org", ignoreCase = true) &&
+                                !it.equals("gitlab.com", ignoreCase = true) &&
+                                !it.equals("gitcode.com", ignoreCase = true) &&
+                                !it.equals("gitee.com", ignoreCase = true) &&
+                                !it.equals("atomgit.com", ignoreCase = true)
+                        }.sorted()
                         .map { SearchSourceUi.CustomForge(it) }
                 val all = (base + extra).toImmutableList()
                 _state.update { current ->
@@ -226,6 +256,23 @@ class SearchViewModel(
         viewModelScope.launch {
             hiddenReposRepository.getAllHiddenRepoIds().collect { ids ->
                 _state.update { it.copy(hiddenRepoIds = ids) }
+            }
+        }
+    }
+
+    // Anonymous GitLab search is substring-only and cannot surface small
+    // projects; a stored token unlocks full-text search. Gitee hides its
+    // releases anonymously, so search verification needs a token there too.
+    // The UI hints at each token only while none is stored.
+    private fun observeForgeTokens() {
+        viewModelScope.launch {
+            hostTokenRepository.observeAll().collect { tokens ->
+                _state.update {
+                    it.copy(
+                        hasGitlabToken = tokens.any { token -> token.host == HostNames.GITLAB },
+                        hasGiteeToken = tokens.any { token -> token.host == HostNames.GITEE },
+                    )
+                }
             }
         }
     }
@@ -295,7 +342,7 @@ class SearchViewModel(
 
             try {
                 val clipText = clipboardHelper.getText() ?: return@launch
-                val links = parseGithubUrls(clipText).toImmutableList()
+                val links = parseGithubUrls(clipText, customForgeHosts).toImmutableList()
                 if (links.isNotEmpty()) {
                     _state.update {
                         it.copy(
@@ -391,136 +438,56 @@ class SearchViewModel(
         }
     }
 
-    private fun translateVisibleDescriptions() {
-        descriptionTranslationJob?.cancel()
-        descriptionTranslationJob =
-            viewModelScope.launch {
-                val target = autoTranslateTarget() ?: return@launch
-                val pending =
-                    _state.value.repositories.filter { repo ->
-                        !repo.repository.description.isNullOrBlank() &&
-                            repo.repository.id !in translatedDescriptions
-                    }
-                if (pending.isEmpty()) return@launch
-                pending.forEach { repo ->
-                    originalDescriptions.putIfAbsent(
-                        repo.repository.id,
-                        repo.repository.description.orEmpty(),
-                    )
-                }
-                val semaphore = Semaphore(MAX_CONCURRENT_TRANSLATIONS)
-                val translated =
-                    coroutineScope {
-                        pending
-                            .map { repo ->
-                                async {
-                                    semaphore.withPermit {
-                                        repo.repository.id to
-                                            translateDescription(
-                                                repo.repository.description.orEmpty(),
-                                                target,
-                                            )
-                                    }
-                                }
-                            }.awaitAll()
-                    }
-                var changed = false
-                translated.forEach { (id, text) ->
-                    if (text != null) {
-                        translatedDescriptions[id] = text
-                        changed = true
-                    }
-                }
-                if (changed) {
-                    _state.update { current ->
-                        current.copy(
-                            repositories =
-                                current.repositories
-                                    .map { repo ->
-                                        val translatedText = translatedDescriptions[repo.repository.id]
-                                        if (translatedText != null) {
-                                            repo.copy(
-                                                repository =
-                                                    repo.repository.copy(
-                                                        description = translatedText,
-                                                    ),
-                                            )
-                                        } else {
-                                            repo
-                                        }
-                                    }.toImmutableList(),
-                        )
-                    }
-                }
-            }
+    // Single overlay point for search cards. Every writer that puts
+    // repositories into state runs items through here synchronously, so a
+    // merge or explore append carrying original descriptions can never
+    // flip an already translated card back to English while waiting for
+    // the next translation job to reapply the map.
+    private fun DiscoveryRepositoryUi.withTranslatedDescription(): DiscoveryRepositoryUi {
+        val translated = cardTranslator.translatedFor(repository.id, repository.description)
+        return if (translated == repository.description) {
+            this
+        } else {
+            copy(repository = repository.copy(description = translated))
+        }
     }
 
-    private suspend fun translateDescription(
-        text: String,
-        targetLanguage: String,
-    ): String? =
-        try {
-            translationRepository.translate(text = text, targetLanguage = targetLanguage).translatedText
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logger.warn("Description translation failed for one card: ${e.message}")
-            null
-        }
-
-    private suspend fun autoTranslateTarget(): String? =
-        try {
-            if (!tweaksRepository.getAutoTranslateEnabled().first()) {
-                null
-            } else {
-                val explicitTarget = tweaksRepository.getAutoTranslateTargetLang().first()
-                val appLanguage = tweaksRepository.getAppLanguage().first()
-                val deviceLanguage = translationRepository.getDeviceLanguageCode()
-                sequenceOf(explicitTarget, appLanguage, deviceLanguage)
-                    .mapNotNull { it?.trim() }
-                    .firstOrNull { it.isNotEmpty() }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            logger.debug("Description auto-translate skipped: could not read the settings (${t.message})")
-            null
-        }
-
-    private fun observeAutoTranslateSetting() {
-        viewModelScope.launch {
-            tweaksRepository.getAutoTranslateEnabled().distinctUntilChanged().collect { enabled ->
-                if (enabled) {
-                    translateVisibleDescriptions()
-                } else {
-                    descriptionTranslationJob?.cancel()
-                    if (translatedDescriptions.isNotEmpty()) {
-                        translatedDescriptions.clear()
-                        _state.update { current ->
-                            current.copy(
-                                repositories =
-                                    current.repositories
-                                        .map { repo ->
-                                            val original = originalDescriptions[repo.repository.id]
-                                            if (original != null) {
-                                                repo.copy(
-                                                    repository =
-                                                        repo.repository.copy(
-                                                            description = original,
-                                                        ),
-                                                )
-                                            } else {
-                                                repo
-                                            }
-                                        }.toImmutableList(),
+    private fun applyTranslations() {
+        _state.update { current ->
+            current.copy(
+                repositories =
+                    current.repositories
+                        .map { repo ->
+                            val original =
+                                cardTranslator.originalFor(repo.repository.id)
+                                    ?: repo.repository.description
+                            repo.copy(
+                                repository =
+                                    repo.repository.copy(
+                                        description =
+                                            cardTranslator.translatedFor(
+                                                repo.repository.id,
+                                                original,
+                                            ),
+                                    ),
                             )
-                        }
-                    }
-                }
-            }
+                        }.toImmutableList(),
+            )
         }
     }
 
+    // Writer audit log: every repositories state writer reports its name
+    // plus list and translated counts, so a card flipping back to the
+    // original can be pinned to the exact writer in logcat.
+    private fun logCardWriter(writer: String) {
+        logger.debug(
+            "CardTranslate: surface=search writer=$writer " +
+                "repos=${_state.value.repositories.size} " +
+                "translated=${cardTranslator.translatedCount}",
+        )
+    }
+
+    @OptIn(ExperimentalTime::class)
     private fun performSearch(isInitial: Boolean = false) {
         val query = _state.value.query.trim()
         if (query.isBlank() || query.length < MIN_QUERY_LENGTH) {
@@ -542,6 +509,9 @@ class SearchViewModel(
             currentSearchJob?.cancel()
             currentPage = 1
             explorePage = 1
+            exploreGitlabPage = 1
+            exploreGitcodePage = 1
+            exploreGiteePage = 1
             lastExploreQuery = query
             _state.update {
                 it.copy(
@@ -634,16 +604,17 @@ class SearchViewModel(
                                 newReposWithStatus.forEach { r ->
                                     val existing = mergedMap[r.repository.id]
                                     if (existing == null) {
-                                        mergedMap[r.repository.id] = r
+                                        mergedMap[r.repository.id] = r.withTranslatedDescription()
                                     } else {
                                         mergedMap[r.repository.id] =
-                                            existing.copy(
-                                                isInstalled = r.isInstalled,
-                                                isUpdateAvailable = r.isUpdateAvailable,
-                                                isFavourite = r.isFavourite,
-                                                isStarred = r.isStarred,
-                                                repository = r.repository,
-                                            )
+                                            existing
+                                                .copy(
+                                                    isInstalled = r.isInstalled,
+                                                    isUpdateAvailable = r.isUpdateAvailable,
+                                                    isFavourite = r.isFavourite,
+                                                    isStarred = r.isStarred,
+                                                    repository = r.repository,
+                                                ).withTranslatedDescription()
                                     }
                                 }
 
@@ -658,7 +629,8 @@ class SearchViewModel(
                                 )
                             }
 
-                            translateVisibleDescriptions()
+                            logCardWriter("searchMerge")
+                            cardTranslator.translateVisible(newestFirst = !isInitial)
                         }
 
                     _state.update {
@@ -680,15 +652,32 @@ class SearchViewModel(
                             errorMessage = message,
                         )
                     }
-                } catch (e: CancellationException) {
-                    logger.debug("Search cancelled (expected): ${e.message}")
-                } catch (e: Exception) {
-                    logger.error("Search failed: ${e.message}")
+                } catch (e: zed.rainxch.core.domain.model.error.ForgeRateLimitException) {
+                    logger.debug("Search rate limited on ${e.host}: ${e.message}")
                     _state.update {
                         it.copy(
                             isLoading = false,
                             isLoadingMore = false,
-                            errorMessage = e.message ?: getString(Res.string.search_failed),
+                            errorMessage = getString(Res.string.search_rate_limited),
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    logger.debug("Search cancelled (expected): ${e.message}")
+                } catch (e: Exception) {
+                    logger.error("Search failed: ${e.message}")
+                    val throttled =
+                        e.message.orEmpty().contains("HTTP 429") ||
+                            e.message.orEmpty().contains("HTTP 403")
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            errorMessage =
+                                if (throttled) {
+                                    getString(Res.string.search_rate_limited)
+                                } else {
+                                    getString(Res.string.search_failed)
+                                },
                         )
                     }
                 }
@@ -728,7 +717,7 @@ class SearchViewModel(
             }
 
             is SearchAction.OnSearchChange -> {
-                val links = parseGithubUrls(action.query)
+                val links = parseGithubUrls(action.query, customForgeHosts)
                 _state.update {
                     it.copy(
                         query = action.query,
@@ -747,7 +736,7 @@ class SearchViewModel(
                             totalCount = null,
                         )
                     }
-                } else if (isEntirelyGithubUrls(action.query)) {
+                } else if (isEntirelyGithubUrls(action.query, customForgeHosts)) {
                     currentSearchJob?.cancel()
                     _state.update {
                         it.copy(
@@ -774,10 +763,12 @@ class SearchViewModel(
             }
 
             SearchAction.OnSearchImeClick -> {
-                if (_state.value.detectedLinks.isNotEmpty() && isEntirelyGithubUrls(_state.value.query)) {
+                if (_state.value.detectedLinks.isNotEmpty() &&
+                    isEntirelyGithubUrls(_state.value.query, customForgeHosts)
+                ) {
                     val link = _state.value.detectedLinks.first()
                     viewModelScope.launch {
-                        _events.send(SearchEvent.NavigateToRepo(link.owner, link.repo))
+                        _events.send(SearchEvent.NavigateToRepo(link.owner, link.repo, link.sourceHost))
                     }
                     return
                 }
@@ -862,7 +853,7 @@ class SearchViewModel(
 
             is SearchAction.OpenGithubLink -> {
                 viewModelScope.launch {
-                    _events.send(SearchEvent.NavigateToRepo(action.owner, action.repo))
+                    _events.send(SearchEvent.NavigateToRepo(action.owner, action.repo, action.sourceHost))
                 }
             }
 
@@ -874,7 +865,7 @@ class SearchViewModel(
                             _events.send(SearchEvent.OnMessage(getString(Res.string.no_github_link_in_clipboard)))
                             return@launch
                         }
-                        val links = parseGithubUrls(clipText)
+                        val links = parseGithubUrls(clipText, customForgeHosts)
                         if (links.isEmpty()) {
                             _events.send(SearchEvent.OnMessage(getString(Res.string.no_github_link_in_clipboard)))
                             return@launch
@@ -884,6 +875,7 @@ class SearchViewModel(
                                 SearchEvent.NavigateToRepo(
                                     links.first().owner,
                                     links.first().repo,
+                                    links.first().sourceHost,
                                 ),
                             )
                         } else {
@@ -1024,11 +1016,9 @@ class SearchViewModel(
         val query = _state.value.query.trim()
         val platformUi = _state.value.selectedSearchPlatform
         val prevStatus = _state.value.exploreStatus
-
-        exploreLog.debug(
-            "click: query='$query' platform=$platformUi " +
-                "page=$explorePage lastQuery='$lastExploreQuery' status=$prevStatus",
-        )
+        val isGitLab = _state.value.selectedSource == SearchSourceUi.GitLab
+        val isGitCode = _state.value.selectedSource == SearchSourceUi.GitCode
+        val isGitee = _state.value.selectedSource == SearchSourceUi.Gitee
 
         if (query.isBlank()) {
             exploreLog.debug("skipped: query is blank")
@@ -1038,25 +1028,80 @@ class SearchViewModel(
             exploreLog.debug("skipped: already LOADING")
             return
         }
+        // Codeberg and custom Forgejo hosts have no explore endpoint; never
+        // let their selection fall through to the GitHub explore below.
+        if (!_state.value.selectedSource.supportsExplore) {
+            exploreLog.debug(
+                "skipped: source=${_state.value.selectedSource.label} has no explore endpoint",
+            )
+            return
+        }
 
         if (query != lastExploreQuery) {
             exploreLog.debug(
                 "query changed ('$lastExploreQuery' -> '$query'); resetting page to 1",
             )
             explorePage = 1
+            exploreGitlabPage = 1
+            exploreGitcodePage = 1
+            exploreGiteePage = 1
             lastExploreQuery = query
         }
+
+        // The main search already shows GitLab, GitCode and Gitee page 1, so
+        // their explores continue from the next page not fetched yet.
+        val page =
+            when {
+                isGitLab -> maxOf(exploreGitlabPage, currentPage)
+                isGitCode -> maxOf(exploreGitcodePage, currentPage)
+                isGitee -> maxOf(exploreGiteePage, currentPage)
+                else -> explorePage
+            }
+
+        exploreLog.debug(
+            "click: source=${_state.value.selectedSource.label} query='$query' " +
+                "platform=$platformUi page=$page lastQuery='$lastExploreQuery' " +
+                "status=$prevStatus",
+        )
 
         viewModelScope.launch {
             _state.update { it.copy(exploreStatus = SearchState.ExploreStatus.LOADING) }
 
             try {
                 val exploreResult =
-                    searchRepository.exploreFromGithub(
-                        query = query,
-                        platform = platformUi,
-                        page = explorePage,
-                    )
+                    when {
+                        isGitLab -> {
+                            searchRepository.exploreFromGitlab(
+                                query = query,
+                                platform = platformUi,
+                                page = page,
+                            )
+                        }
+
+                        isGitCode -> {
+                            searchRepository.exploreFromGitcode(
+                                query = query,
+                                platform = platformUi,
+                                page = page,
+                            )
+                        }
+
+                        isGitee -> {
+                            searchRepository.exploreFromGitee(
+                                query = query,
+                                platform = platformUi,
+                                page = page,
+                            )
+                        }
+
+                        else -> {
+                            searchRepository.exploreFromGithub(
+                                query = query,
+                                platform = platformUi,
+                                page = page,
+                            )
+                        }
+                    }
                 val existingCount = _state.value.repositories.size
                 exploreLog.debug(
                     "response: items=${exploreResult.repos.size} " +
@@ -1067,14 +1112,43 @@ class SearchViewModel(
                 val before = _state.value.repositories.size
                 if (exploreResult.repos.isNotEmpty()) {
                     appendExploreResults(exploreResult.repos)
+                    logCardWriter("exploreAppend")
+                    // Explore cards arrive after the initial search pass, and
+                    // other platforms surface mostly through this path, so
+                    // appended cards need their own translation trigger.
+                    cardTranslator.translateVisible(newestFirst = true)
                 }
                 val added = _state.value.repositories.size - before
                 val dupes = exploreResult.repos.size - added
 
                 if (exploreResult.hasMore) {
-                    explorePage++
+                    val nextPage =
+                        when {
+                            isGitLab -> {
+                                // Repository may skip empty pages in one
+                                // tap; continue after the last page it
+                                // actually fetched.
+                                exploreGitlabPage = exploreResult.page + 1
+                                exploreGitlabPage
+                            }
+
+                            isGitCode -> {
+                                exploreGitcodePage = exploreResult.page + 1
+                                exploreGitcodePage
+                            }
+
+                            isGitee -> {
+                                exploreGiteePage = exploreResult.page + 1
+                                exploreGiteePage
+                            }
+
+                            else -> {
+                                explorePage++
+                                explorePage
+                            }
+                        }
                     exploreLog.debug(
-                        "-> IDLE: appended=$added dupes=$dupes nextPage=$explorePage",
+                        "-> IDLE: appended=$added dupes=$dupes nextPage=$nextPage",
                     )
                     _state.update { it.copy(exploreStatus = SearchState.ExploreStatus.IDLE) }
                 } else {
@@ -1128,7 +1202,9 @@ class SearchViewModel(
         if (deduped.isNotEmpty()) {
             _state.update { current ->
                 current.copy(
-                    repositories = (current.repositories + deduped).toImmutableList(),
+                    repositories =
+                        (current.repositories + deduped.map { it.withTranslatedDescription() })
+                            .toImmutableList(),
                 )
             }
         }

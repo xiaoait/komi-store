@@ -8,9 +8,12 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -18,12 +21,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.repository.FavoriteRepo
 import zed.rainxch.core.domain.repository.FavouritesRepository
 import zed.rainxch.core.domain.repository.StarredRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.repository.UserSessionRepository
 import zed.rainxch.core.presentation.utils.toUserMessage
+import zed.rainxch.details.domain.repository.TranslationRepository
+import zed.rainxch.details.domain.util.CardDescriptionTranslator
 import zed.rainxch.githubstore.core.presentation.res.*
 import zed.rainxch.starred.presentation.mappers.toStarredRepositoryUi
 import zed.rainxch.starred.presentation.model.StarredRepositoryUi
@@ -36,7 +42,19 @@ class StarredReposViewModel(
     private val starredRepository: StarredRepository,
     private val favouritesRepository: FavouritesRepository,
     private val tweaksRepository: TweaksRepository,
+    private val translationRepository: TranslationRepository,
+    private val logger: KomiStoreLogger,
 ) : ViewModel() {
+    private val cardTranslator =
+        CardDescriptionTranslator(
+            scope = viewModelScope,
+            surface = "starred",
+            tweaksRepository = tweaksRepository,
+            translationRepository = translationRepository,
+            logger = logger,
+            cards = { _state.value.starredRepositories.map { it.repoId to it.repoDescription } },
+            apply = { applyTranslations() },
+        )
     private var hasLoadedInitialData = false
 
     private val _state = MutableStateFlow(StarredReposState())
@@ -52,6 +70,7 @@ class StarredReposViewModel(
             }.flowOn(Dispatchers.Default)
             .onStart {
                 if (!hasLoadedInitialData) {
+                    cardTranslator.observeSetting()
                     checkAuthAndLoad()
                     hasLoadedInitialData = true
                 }
@@ -132,11 +151,16 @@ class StarredReposViewModel(
                 .collect { (starredRepos, sortRule) ->
                     _state.update {
                         it.copy(
-                            starredRepositories = starredRepos.toImmutableList(),
+                            starredRepositories =
+                                starredRepos
+                                    .map { repo ->
+                                        repo.copy(repoDescription = cardTranslator.translatedFor(repo.repoId, repo.repoDescription))
+                                    }.toImmutableList(),
                             sortRule = sortRule,
                             isLoading = false,
                         )
                     }
+                    cardTranslator.translateVisible()
                 }
         }
     }
@@ -264,6 +288,28 @@ class StarredReposViewModel(
                     favouritesRepository.toggleFavorite(favoriteRepo)
                 }
             }
+        }
+    }
+
+    // Card descriptions follow the auto-translate setting on every list
+    // surface. This page had no translation wiring at all, so non Chinese
+    // descriptions stayed raw here while search and feed translated.
+
+    private fun applyTranslations() {
+        _state.update { current ->
+            current.copy(
+                starredRepositories =
+                    current.starredRepositories
+                        .map { repo ->
+                            repo.copy(
+                                repoDescription =
+                                    cardTranslator.translatedFor(
+                                        repo.repoId,
+                                        cardTranslator.originalFor(repo.repoId) ?: repo.repoDescription,
+                                    ),
+                            )
+                        }.toImmutableList(),
+            )
         }
     }
 }

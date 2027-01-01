@@ -51,7 +51,9 @@ import zed.rainxch.githubstore.core.presentation.res.external_import_card_instal
 import zed.rainxch.githubstore.core.presentation.res.external_import_card_owner_byline
 import zed.rainxch.githubstore.core.presentation.res.external_import_card_preselect_known_prefix
 import zed.rainxch.githubstore.core.presentation.res.external_import_card_preselect_unknown
+import zed.rainxch.githubstore.core.presentation.res.external_import_conflict_note
 import zed.rainxch.githubstore.core.presentation.res.external_import_match_confidence_chip
+import zed.rainxch.githubstore.core.presentation.res.external_import_not_this_repo
 
 @Composable
 fun CandidateCard(
@@ -67,6 +69,7 @@ fun CandidateCard(
     onLink: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
+    onBlacklist: (RepoSuggestionUi) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPersonality.current.colors
@@ -144,6 +147,14 @@ fun CandidateCard(
 
             PreselectedRow(suggestion = candidate.preselectedSuggestion)
 
+            candidate.conflictRepo?.let { conflict ->
+                KomiText(
+                    text = stringResource(Res.string.external_import_conflict_note, conflict),
+                    role = KomiTextRole.Body,
+                    color = colors.error,
+                )
+            }
+
             if (!expanded) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -207,6 +218,13 @@ fun CandidateCard(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        candidate.preselectedSuggestion?.let { preselected ->
+                            KomiButton(
+                                onClick = { onBlacklist(preselected) },
+                                label = stringResource(Res.string.external_import_not_this_repo),
+                                variant = KomiButtonVariant.Text,
+                            )
+                        }
                         KomiButton(
                             onClick = onSkip,
                             label = stringResource(Res.string.external_import_card_action_skip),

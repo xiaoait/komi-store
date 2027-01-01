@@ -36,6 +36,7 @@ import zed.rainxch.devprofile.domain.model.RepoFilterType
 import zed.rainxch.devprofile.domain.model.RepoSortType
 import zed.rainxch.devprofile.presentation.DeveloperProfileAction
 import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.category_all
 import zed.rainxch.githubstore.core.presentation.res.filter_favorites
 import zed.rainxch.githubstore.core.presentation.res.filter_installed
 import zed.rainxch.githubstore.core.presentation.res.filter_with_installable
@@ -87,6 +88,7 @@ fun FilterSortControls(
                 RepoFilterType.entries.forEach { filter ->
                     FilterPill(
                         label = when (filter) {
+                            RepoFilterType.ALL -> stringResource(Res.string.category_all)
                             RepoFilterType.WITH_RELEASES -> stringResource(Res.string.filter_with_releases)
                             RepoFilterType.WITH_INSTALLABLE -> stringResource(Res.string.filter_with_installable)
                             RepoFilterType.INSTALLED -> stringResource(Res.string.filter_installed)

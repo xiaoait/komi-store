@@ -3,13 +3,19 @@ package zed.rainxch.core.domain.model.account
 object HostNames {
     const val GITHUB = "github.com"
     const val CODEBERG = "codeberg.org"
+    const val GITLAB = "gitlab.com"
+    const val GITCODE = "gitcode.com"
+    const val GITEE = "gitee.com"
 
     fun normalize(raw: String): String {
         val trimmed = raw.trim().lowercase()
         val withoutScheme = trimmed.removePrefix("https://").removePrefix("http://")
         val hostOnly = withoutScheme.substringBefore('/')
         val noAuth = hostOnly.substringAfterLast('@')
-        return noAuth.removeSuffix(".").removePrefix("www.").removePrefix("api.")
+        val bare = noAuth.removeSuffix(".").removePrefix("www.").removePrefix("api.")
+        // AtomGit is the same platform and token pool as GitCode; folding the
+        // alias here keeps one stored token valid for both domains.
+        return if (bare == "atomgit.com") GITCODE else bare
     }
 
     fun sanitizePastedToken(raw: String): String =

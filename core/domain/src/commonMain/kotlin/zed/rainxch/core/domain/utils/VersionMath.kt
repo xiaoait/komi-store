@@ -294,6 +294,50 @@ object VersionMath {
         b: String?,
     ): Boolean = compareVersions(a, b) == 0
 
+    // Installed versionName often loses the channel suffix: tag
+    // 0.9.7-pre.2 installs as 0.9.7. Numeric core equality against a
+    // prerelease tag therefore counts as running that prerelease build,
+    // so no update prompt and no switch to an older stable is offered.
+    fun isSameBuildCandidate(
+        installedVersionName: String?,
+        releaseTag: String?,
+    ): Boolean {
+        if (isSameVersion(installedVersionName, releaseTag)) return true
+        if (!numericCoresEqual(installedVersionName, releaseTag)) return false
+        val tag = parseSemanticVersion(normalizeVersion(releaseTag)) ?: return false
+        return tag.preRelease != null
+    }
+
+    // True when both sides carry the same dotted numeric core of at least two
+    // components, whatever suffixes surround it. Lets a build named
+    // "1.2.3-1c19925b5" count as running the "1.2.3" release even though the
+    // full strings cannot be ordered against each other.
+    fun numericCoresEqual(
+        a: String?,
+        b: String?,
+    ): Boolean {
+        val coreA = numericCore(a) ?: return false
+        val coreB = numericCore(b) ?: return false
+        val len = maxOf(coreA.size, coreB.size)
+        return (0 until len).all { coreA.getOrElse(it) { 0L } == coreB.getOrElse(it) { 0L } }
+    }
+
+    private fun numericCore(version: String?): List<Long>? {
+        val normalized = normalizeVersion(version)
+        if (normalized.isEmpty()) return null
+        val numbers =
+            parseSemanticVersion(normalized)?.numbers
+                ?: DOTTED_DIGIT_PATTERN
+                    .find(normalized)
+                    ?.value
+                    ?.substringBefore('-')
+                    ?.split('.')
+                    ?.mapNotNull { it.toLongOrNull() }
+                ?: return null
+        if (numbers.size < 2) return null
+        return numbers.takeIf { it.size >= 2 }
+    }
+
     fun isExactSameVersion(
         a: String?,
         b: String?,

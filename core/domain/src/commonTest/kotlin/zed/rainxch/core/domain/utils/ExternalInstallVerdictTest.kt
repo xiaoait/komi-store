@@ -93,4 +93,71 @@ class ExternalInstallVerdictTest {
             ),
         )
     }
+
+    @Test
+    fun equal_numeric_core_counts_as_up_to_date() {
+        assertEquals(
+            VersionVerdict.UP_TO_DATE,
+            resolveExternalInstallVerdict(
+                app = app(latestVersion = "v1.2.3", latestVersionName = "v1.2.3"),
+                newVersionName = "1.2.3",
+                newVersionCode = 0L,
+            ),
+        )
+        assertEquals(
+            VersionVerdict.UP_TO_DATE,
+            resolveExternalInstallVerdict(
+                app = app(latestVersion = "release-1.2.3", latestVersionName = "release-1.2.3"),
+                newVersionName = "1.2.3",
+                newVersionCode = 0L,
+            ),
+        )
+        assertEquals(
+            VersionVerdict.UP_TO_DATE,
+            resolveExternalInstallVerdict(
+                app = app(latestVersion = "1.2.3", latestVersionName = "1.2.3"),
+                newVersionName = "1.2.3-1c19925b5",
+                newVersionCode = 0L,
+            ),
+        )
+    }
+
+    @Test
+    fun older_numeric_core_never_counts_as_up_to_date() {
+        val verdict =
+            resolveExternalInstallVerdict(
+                app = app(latestVersion = "1.2.4", latestVersionName = "1.2.4"),
+                newVersionName = "1.2.3-1c19925b5",
+                newVersionCode = 0L,
+            )
+        assertEquals(VersionVerdict.UNKNOWN, verdict)
+        assertEquals(
+            VersionVerdict.UPDATE_AVAILABLE,
+            resolveExternalInstallVerdict(
+                app = app(latestVersion = "1.2.4", latestVersionName = "1.2.4"),
+                newVersionName = "1.2.3",
+                newVersionCode = 0L,
+            ),
+        )
+    }
+
+    @Test
+    fun garbage_versions_stay_unknown() {
+        assertEquals(
+            VersionVerdict.UNKNOWN,
+            resolveExternalInstallVerdict(
+                app = app(latestVersion = "nightly", latestVersionName = "nightly"),
+                newVersionName = "unknown",
+                newVersionCode = 0L,
+            ),
+        )
+        assertEquals(
+            VersionVerdict.UNKNOWN,
+            resolveExternalInstallVerdict(
+                app = app(latestVersion = "", latestVersionName = ""),
+                newVersionName = "",
+                newVersionCode = 0L,
+            ),
+        )
+    }
 }

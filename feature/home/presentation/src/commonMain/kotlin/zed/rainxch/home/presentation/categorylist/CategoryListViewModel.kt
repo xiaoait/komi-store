@@ -5,15 +5,21 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.repository.TweaksRepository
+import zed.rainxch.details.domain.repository.TranslationRepository
+import zed.rainxch.details.domain.util.CardDescriptionTranslator
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_load
 import zed.rainxch.home.domain.model.HomeCategory
@@ -24,7 +30,19 @@ class CategoryListViewModel(
     private val category: HomeCategory,
     private val homeRepository: HomeRepository,
     private val tweaksRepository: TweaksRepository,
+    private val translationRepository: TranslationRepository,
+    private val logger: KomiStoreLogger,
 ) : ViewModel() {
+    private val cardTranslator =
+        CardDescriptionTranslator(
+            scope = viewModelScope,
+            surface = "category",
+            tweaksRepository = tweaksRepository,
+            translationRepository = translationRepository,
+            logger = logger,
+            cards = { _state.value.cards.map { it.id to it.description } },
+            apply = { applyTranslations() },
+        )
     private val _state = MutableStateFlow(CategoryListState(category = category))
     val state = _state.asStateFlow()
 
@@ -34,6 +52,7 @@ class CategoryListViewModel(
     private var nextPage = 1
 
     init {
+        cardTranslator.observeSetting()
         loadPage(initial = true)
         viewModelScope.launch {
             tweaksRepository.getRepoGridLayout().collect { grid ->
@@ -62,7 +81,14 @@ class CategoryListViewModel(
 
             is CategoryListAction.OnRepoClick -> {
                 viewModelScope.launch {
-                    _events.send(CategoryListEvent.NavigateToDetails(action.repoId))
+                    _events.send(
+                        CategoryListEvent.NavigateToDetails(
+                            repoId = action.repo.id,
+                            owner = action.repo.owner.login,
+                            repo = action.repo.name,
+                            sourceHost = action.repo.sourceHost,
+                        ),
+                    )
                 }
             }
 
@@ -111,13 +137,18 @@ class CategoryListViewModel(
                     nextPage += 1
                     _state.update {
                         it.copy(
-                            cards = merged,
+                            cards =
+                                merged
+                                    .map { card ->
+                                        card.copy(description = cardTranslator.translatedFor(card.id, card.description).orEmpty())
+                                    }.toImmutableList(),
                             isLoading = false,
                             isLoadingMore = false,
                             hasMorePages = incoming.isNotEmpty(),
                             errorMessage = null,
                         )
                     }
+                    cardTranslator.translateVisible()
                 }.onFailure { e ->
                     if (e is CancellationException) throw e
                     _state.update {
@@ -128,6 +159,29 @@ class CategoryListViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    // Card descriptions follow the auto-translate setting on every list
+    // surface. This page had no translation wiring at all, so non Chinese
+    // descriptions stayed raw here while search and feed translated.
+
+    private fun applyTranslations() {
+        _state.update { current ->
+            current.copy(
+                cards =
+                    current.cards
+                        .map { card ->
+                            card.copy(
+                                description =
+                                    cardTranslator
+                                        .translatedFor(
+                                            card.id,
+                                            cardTranslator.originalFor(card.id) ?: card.description,
+                                        ).orEmpty(),
+                            )
+                        }.toImmutableList(),
+            )
         }
     }
 }

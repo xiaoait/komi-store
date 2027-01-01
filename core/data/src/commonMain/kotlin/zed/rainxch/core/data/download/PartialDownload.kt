@@ -38,12 +38,19 @@ data class PartialIdentity(
     val assetId: Long,
     val digest: String?,
     val size: Long,
+    // Download: per-segment written bytes for a segmented partial. The part
+    // file is preallocated to full size, so its length says nothing about
+    // progress; this list is the only resume truth. Empty means plain prefix.
+    val segmentWritten: List<Long> = emptyList(),
 ) {
     fun serialize(): String =
         buildString {
             append("assetId=").append(assetId).append('\n')
             append("digest=").append(digest.orEmpty()).append('\n')
             append("size=").append(size).append('\n')
+            if (segmentWritten.isNotEmpty()) {
+                append("segments=").append(segmentWritten.joinToString(",")).append('\n')
+            }
         }
 
     companion object {
@@ -51,6 +58,7 @@ data class PartialIdentity(
             var assetId: Long? = null
             var size: Long? = null
             var digest: String? = null
+            var segmentWritten: List<Long> = emptyList()
 
             for (rawLine in text.lineSequence()) {
                 val line = rawLine.trim()
@@ -60,15 +68,33 @@ data class PartialIdentity(
                 val key = line.substring(0, separator).trim()
                 val value = line.substring(separator + 1).trim()
                 when (key) {
-                    "assetId" -> assetId = value.toLongOrNull()
-                    "size" -> size = value.toLongOrNull()
-                    "digest" -> digest = value.takeIf { it.isNotEmpty() }
+                    "assetId" -> {
+                        assetId = value.toLongOrNull()
+                    }
+
+                    "size" -> {
+                        size = value.toLongOrNull()
+                    }
+
+                    "digest" -> {
+                        digest = value.takeIf { it.isNotEmpty() }
+                    }
+
+                    "segments" -> {
+                        segmentWritten =
+                            value.split(",").mapNotNull { it.trim().toLongOrNull() }
+                    }
                 }
             }
 
             val parsedId = assetId ?: return null
             val parsedSize = size ?: return null
-            return PartialIdentity(assetId = parsedId, digest = digest, size = parsedSize)
+            return PartialIdentity(
+                assetId = parsedId,
+                digest = digest,
+                size = parsedSize,
+                segmentWritten = segmentWritten,
+            )
         }
     }
 }

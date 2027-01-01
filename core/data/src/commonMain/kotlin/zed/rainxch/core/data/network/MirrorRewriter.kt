@@ -11,6 +11,8 @@ object MirrorRewriter {
             "objects.githubusercontent.com",
         )
 
+    fun hostOf(url: String): String? = runCatching { Url(url).host.lowercase().ifEmpty { null } }.getOrNull()
+
     fun shouldRewrite(url: String): Boolean =
         runCatching {
             val host = Url(url).host.lowercase()

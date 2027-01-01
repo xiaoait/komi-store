@@ -1,5 +1,7 @@
 package zed.rainxch.home.presentation.categorylist
 
+import zed.rainxch.core.presentation.model.GithubRepoSummaryUi
+
 sealed interface CategoryListAction {
     data object OnNavigateBack : CategoryListAction
 
@@ -8,6 +10,6 @@ sealed interface CategoryListAction {
     data object OnRefresh : CategoryListAction
 
     data class OnRepoClick(
-        val repoId: Long,
+        val repo: GithubRepoSummaryUi,
     ) : CategoryListAction
 }

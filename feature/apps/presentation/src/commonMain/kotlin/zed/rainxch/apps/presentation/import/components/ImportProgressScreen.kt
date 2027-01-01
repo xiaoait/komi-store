@@ -28,6 +28,7 @@ import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.external_import_progress_auto_importing
+import zed.rainxch.githubstore.core.presentation.res.external_import_progress_checked_count
 import zed.rainxch.githubstore.core.presentation.res.external_import_progress_scanning
 import zed.rainxch.githubstore.core.presentation.res.external_import_progress_skip
 import zed.rainxch.githubstore.core.presentation.res.external_import_progress_subtitle_count
@@ -38,6 +39,8 @@ fun ImportProgressScreen(
     phase: ImportPhase,
     totalCandidates: Int,
     modifier: Modifier = Modifier,
+    scanChecked: Int = 0,
+    scanTotal: Int = 0,
     canSkip: Boolean = false,
     onSkip: () -> Unit = {},
 ) {
@@ -73,11 +76,19 @@ fun ImportProgressScreen(
 
             KomiText(
                 text =
-                    pluralStringResource(
-                        Res.plurals.external_import_progress_subtitle_count,
-                        totalCandidates,
-                        totalCandidates,
-                    ),
+                    if (scanTotal > 0) {
+                        stringResource(
+                            Res.string.external_import_progress_checked_count,
+                            scanChecked,
+                            scanTotal,
+                        )
+                    } else {
+                        pluralStringResource(
+                            Res.plurals.external_import_progress_subtitle_count,
+                            totalCandidates,
+                            totalCandidates,
+                        )
+                    },
                 role = KomiTextRole.Body,
                 color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,

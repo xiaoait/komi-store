@@ -120,6 +120,8 @@
 
     <string name="retry">Повторить</string>
     <string name="no_description">Описание отсутствует.</string>
+    <string name="description_translate_button">Перевести</string>
+    <string name="description_show_original">Показать оригинал</string>
 
     <string name="about_this_app">Об этом приложении</string>
     <string name="install_logs">Журнал установки</string>
@@ -150,8 +152,19 @@
     <string name="license">Лицензия</string>
     <string name="license_none">—</string>
     <string name="fetch_more_from_github">Найти ещё на GitHub</string>
+    <string name="fetch_more_from_gitlab">Найти ещё на GitLab</string>
+    <string name="fetch_more_from_gitcode">Найти ещё на AtomGit</string>
+    <string name="fetch_more_from_gitee">Найти ещё на Gitee</string>
     <string name="fetching_from_github">Поиск на GitHub…</string>
+    <string name="fetching_from_gitlab">Поиск на GitLab…</string>
+    <string name="fetching_from_gitcode">Поиск на AtomGit…</string>
+    <string name="fetching_from_gitee">Поиск на Gitee…</string>
     <string name="no_more_github_results">Больше результатов на GitHub нет</string>
+    <string name="no_more_gitlab_results">Больше результатов на GitLab нет</string>
+    <string name="no_more_gitcode_results">Больше результатов на AtomGit нет</string>
+    <string name="no_more_gitee_results">Больше результатов на Gitee нет</string>
+    <string name="gitlab_token_hint">Анонимный поиск GitLab сопоставляет только названия проектов и пропускает небольшие проекты. Добавьте токен GitLab в Настройки → Токены доступа, чтобы разблокировать полнотекстовый поиск.</string>
+    <string name="gitee_token_hint">Gitee скрывает релизы от анонимных посетителей, поэтому поиск пока не может проверить проекты Gitee. Добавьте токен Gitee в Настройки → Токены доступа, чтобы разблокировать поиск и релизы Gitee.</string>
     <string name="explore_error">Не удалось загрузить с GitHub. Попробуй снова.</string>
 
     <string name="architecture_compatible">Совместимо с архитектурой</string>
@@ -407,11 +420,11 @@
     <string name="search_language">Поиск языка</string>
     <string name="translation_failed">Ошибка перевода. Попробуй ещё раз.</string>
 
-    <string name="open_github_link">Открыть ссылку GitHub</string>
-    <string name="clipboard_link_detected">Обнаружена ссылка GitHub в буфере обмена</string>
+    <string name="open_github_link">Открыть ссылку репозитория</string>
+    <string name="clipboard_link_detected">Обнаружена ссылка репозитория в буфере обмена</string>
     <string name="detected_links">Обнаруженные ссылки</string>
     <string name="open_in_app">Открыть в приложении</string>
-    <string name="no_github_link_in_clipboard">Ссылка GitHub не найдена в буфере обмена</string>
+    <string name="no_github_link_in_clipboard">Ссылка репозитория не найдена в буфере обмена</string>
 
     <string name="clear">Очистить</string>
     <string name="show_password">Показать пароль</string>
@@ -459,8 +472,8 @@
     <string name="link_app_title">Привязать приложение к репозиторию</string>
     <string name="pick_installed_app">Выбери установленное приложение для привязки к репозиторию GitHub</string>
     <string name="search_apps_hint">Поиск приложений…</string>
-    <string name="enter_repo_url">URL репозитория GitHub</string>
-    <string name="repo_url_hint">github.com/owner/repo</string>
+    <string name="enter_repo_url">URL репозитория</string>
+    <string name="repo_url_hint">github.com/owner/repo или gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="validating_repo">Проверка…</string>
     <string name="link_and_track">Привязать и отслеживать</string>
     <string name="checking_release">Проверка последнего релиза…</string>
@@ -475,7 +488,7 @@
     <string name="include_pre_releases_description">Вновь отслеживаемые приложения по умолчанию включают бета-сборки. Ранее отслеживаемые приложения сохраняют своё значение (переключи на экране Подробностей приложения).</string>
     <string name="confirm_uninstall_title">Удалить приложение?</string>
     <string name="confirm_uninstall_message">Точно хочешь удалить %1$s? Это действие нельзя отменить, данные приложения могут быть утеряны.</string>
-    <string name="invalid_github_url">Неверный URL GitHub. Используй формат: github.com/owner/repo</string>
+    <string name="invalid_github_url">Неверный URL репозитория. Используй формат: github.com/owner/repo или gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="repo_not_found">Репозиторий не найден: %1$s/%2$s</string>
     <string name="rate_limit_try_again">Превышен лимит запросов GitHub API. Попробуй позже.</string>
     <string name="failed_to_link">Не удалось привязать: %1$s</string>
@@ -620,7 +633,7 @@
     <string name="installer_category_play_store">Play Маркет</string>
     <string name="installer_category_system_update">Системное обновление</string>
     <string name="link_smart_search_title">Найти подходящий репозиторий</string>
-    <string name="link_smart_search_searching">Поиск совпадения на GitHub…</string>
+    <string name="link_smart_search_searching">Поиск совпадения…</string>
     <string name="link_smart_search_no_matches">Автоматических совпадений не найдено.</string>
     <string name="link_smart_search_failed">Не удалось выполнить поиск совпадений.</string>
     <string name="link_smart_search_enter_manually">Ввести URL вручную</string>
@@ -671,6 +684,9 @@
     <string name="external_import_overflow_more">Другие параметры</string>
     <string name="external_import_overflow_skip_remaining">Пропустить оставшиеся</string>
     <string name="external_import_progress_scanning">Сканирование приложений…</string>
+    <string name="external_import_progress_checked_count">Проверено приложений: %1$d из %2$d</string>
+    <string name="tweaks_sources_include_store_apps_title">Включать в сканирование приложения из магазинов</string>
+    <string name="tweaks_sources_include_store_apps_body">Сканировать также приложения из Play, Aurora, Galaxy и магазинов производителя. Напоминания об обновлениях могут дублировать магазинные.</string>
     <string name="external_import_progress_auto_importing">Импорт совпадений…</string>
     <string name="external_import_progress_working">Обработка…</string>
     <!-- Russian plurals: one (ends in 1 not 11), few (ends in 2-4 not 12-14), many (rest), other (fractions) -->
@@ -846,7 +862,7 @@
     <string name="mirror_status_ok">%1$dms</string>
     <string name="mirror_status_degraded">%1$dms</string>
     <string name="mirror_status_down">(недоступно)</string>
-    <string name="mirror_status_unknown">?</string>
+    <string name="mirror_status_unknown">Not measured yet</string>
     <string name="mirror_custom_label">Своё зеркало…</string>
     <string name="mirror_custom_dialog_title">Своё зеркало</string>
     <string name="mirror_custom_dialog_hint">https://vashezerkalo.primer/{url}</string>
@@ -1296,7 +1312,7 @@
     <string name="tweaks_privacy_clear_viewed_dialog_confirm">Очистить</string>
     <string name="tweaks_privacy_clear_viewed_dialog_title">Очистить историю просмотров?</string>
     <string name="tweaks_privacy_clear_viewed_title">Очистить историю просмотров</string>
-    <string name="tweaks_privacy_clipboard_body">Когда ты копируешь ссылку на github.com или codeberg.org, мы предложим её открыть.</string>
+    <string name="tweaks_privacy_clipboard_body">Когда ты копируешь ссылку на репозиторий GitHub, GitLab, AtomGit, Gitee, Codeberg или Forgejo, мы предложим её открыть.</string>
     <string name="tweaks_privacy_clipboard_title">Замечать ссылки на репо в буфере обмена</string>
     <string name="tweaks_privacy_hidden_repos_body">Репо, которые ты убрал из ленты и поиска.</string>
     <string name="tweaks_privacy_hidden_repos_title">Скрытые репозитории</string>
@@ -1430,6 +1446,12 @@
     <string name="star_added">Помечено звездой</string>
     <string name="star_removed">Звезда убрана</string>
     <string name="star_sign_in_required">Войди, чтобы отмечать репозитории звездой.</string>
+    <string name="star_failed_auth">Не удалось поставить звезду: вход истёк. Войдите в GitHub снова и повторите.</string>
+    <string name="star_failed_permission">Не удалось поставить звезду: у токена нет прав. Проверьте права или войдите снова.</string>
+    <string name="star_failed_rate_limited">Не удалось поставить звезду: лимит GitHub исчерпан. Попробуйте позже.</string>
+    <string name="star_failed_not_found">Не удалось поставить звезду: репозиторий не найден или у текущего токена нет доступа. Проверьте права токена или войдите снова.</string>
+    <string name="star_failed_server">Не удалось поставить звезду: ошибка сервера GitHub. Попробуйте позже.</string>
+    <string name="star_failed_network">Не удалось поставить звезду: ошибка сети. Проверьте соединение и повторите.</string>
 
     <!-- Repo interactions: comments -->
     <string name="repo_pages_comment_hint">Добавь комментарий…</string>
@@ -1486,6 +1508,12 @@
     <string name="feed_category_tools">Инструменты</string>
     <string name="feed_cd_profile">Профиль</string>
     <string name="feed_cd_search">Поиск</string>
+    <string name="feed_cd_shuffle">Перемешать</string>
+    <string name="migrate_export">Экспорт данных миграции</string>
+    <string name="migrate_import">Импорт данных миграции</string>
+    <string name="migrate_export_done">Данные миграции экспортированы</string>
+    <string name="migrate_import_restarting">Импорт завершён, перезапуск</string>
+    <string name="migrate_failed">Ошибка миграции</string>
     <string name="feed_empty_reset">Сбросить фильтры</string>
     <string name="feed_empty_subtitle">Пока нет приложений %1$s для %2$s.</string>
     <string name="feed_empty_title">Здесь пока пусто</string>
@@ -1533,4 +1561,53 @@
     <string name="tweaks_diagnostics_share_action">Поделиться</string>
     <string name="tweaks_diagnostics_warning">Журналы остаются на этом устройстве и могут содержать данные приложения. Ничего не отправляется автоматически.</string>
     <string name="tweaks_diagnostics_share_error">Не удалось подготовить журналы диагностики</string>
+    <string name="releases_rate_limited">Запросы релизов ограничены</string>
+    <string name="releases_rate_limited_description">Эта платформа сейчас ограничивает запросы релизов. Попробуйте снова через несколько минут.</string>
+    <string name="releases_rate_limited_token_hint">Эта платформа ограничивает анонимные запросы релизов. Добавьте токен для этой платформы в настройках, чтобы использовать свою квоту, или попробуйте позже.</string>
+    <string name="releases_auth_failed">Токен отклонён</string>
+    <string name="releases_auth_failed_description">Эта платформа отклонила сохранённый токен. Проверьте токен в настройках и права чтения пользователя и проекта.</string>
+    <string name="releases_not_found">Репозиторий не найден</string>
+    <string name="releases_not_found_description">Эта платформа не нашла этот репозиторий или его релизы. Возможно, он переименован или удалён.</string>
+    <string name="releases_rate_limited_retry">Повторите через %1$d секунд.</string>
+    <string name="search_rate_limited">Эта платформа сейчас ограничивает поиск. Попробуйте снова через несколько минут.</string>
+    <string name="platform_section_other">Другое</string>
+    <string name="mirror_auto_mode">Auto line selection</string>
+    <string name="mirror_auto_mode_sub">Measure real download speed, use the fastest line, switch when stalled. Off restores manual choice.</string>
+    <string name="mirror_speed_value">%1$s MB/s</string>
+    <string name="mirror_measure_speed">Measure download speed</string>
+    <string name="mirror_max_concurrent">Downloads at once</string>
+    <string name="mirror_max_concurrent_sub">%1$d at a time, tap to change</string>
+    <string name="mirror_fastest_chosen_speed">Switched to %1$s (%2$s MB/s).</string>
+    <string name="download_speed_eta">%1$s/s · %2$s left</string>
+    <string name="mirror_not_measured">Not measured yet</string>
+    <string name="mirror_unavailable">Unavailable</string>
+    <string name="mirror_auto_current">Auto currently uses %1$s. Tapping a line below turns auto off and uses that line.</string>
+    <string name="download_eta_calculating">расчёт</string>
+    <string name="mirror_segment_threads">Segment threads</string>
+    <string name="mirror_segment_threads_auto">Auto (4 direct, 2 via mirror), tap to change</string>
+    <string name="mirror_segment_threads_sub">%1$d threads, tap to change</string>
+    <string name="mirror_race_mode">Race lines before download</string>
+    <string name="mirror_race_mode_sub">Small test download on each line first, then use the fastest</string>
+    <string name="external_import_batch_confirm_menu">Confirm clear matches</string>
+    <string name="external_import_batch_confirm_title">Confirm matches</string>
+    <string name="external_import_batch_confirm_body">Link %1$d apps whose top match is confident and clearly ahead? The rest stay for review.</string>
+    <string name="external_import_batch_confirm_action">Link %1$d</string>
+    <string name="external_import_blacklist_menu">Rejected matches</string>
+    <string name="external_import_blacklist_title">Rejected matches</string>
+    <string name="external_import_blacklist_empty">No rejected matches.</string>
+    <string name="external_import_blacklist_restore">Restore</string>
+    <string name="external_import_not_this_repo">Not this repo</string>
+    <string name="external_import_conflict_note">%1$s already linked to another app. Check before linking.</string>
+    <string name="external_import_cancel">Cancel</string>
+    <string name="details_wait_all_title">Wait for full details page</string>
+    <string name="details_wait_all_description">Show the details page only after releases, stats and README have all loaded</string>
+    <string name="dock_glass_title">Liquid glass dock</string>
+    <string name="dock_glass_description">Bottom dock style, applies immediately</string>
+    <string name="dock_glass_off">Original</string>
+    <string name="dock_glass_capsule">Floating capsule</string>
+    <string name="dock_glass_full_width">Full-width frosted</string>
+    <string name="dock_glass_slider">Liquid slider</string>
+    <string name="dock_glass_outline">Minimal outline</string>
+    <string name="dock_glass_transparency">Transparency</string>
+    <string name="dock_glass_blur">Blur</string>
 </resources>

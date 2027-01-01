@@ -1,5 +1,6 @@
 package zed.rainxch.details.presentation.components
 
+import zed.rainxch.core.domain.model.mirror.formatEtaSeconds
 import zed.rainxch.core.presentation.utils.formatFileSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -60,6 +61,8 @@ import zed.rainxch.details.presentation.model.DownloadStage
 import zed.rainxch.details.presentation.utils.extractArchitectureFromName
 import zed.rainxch.details.presentation.utils.isExactArchitectureMatch
 import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.download_eta_calculating
+import zed.rainxch.githubstore.core.presentation.res.download_speed_eta
 import androidx.compose.material.icons.filled.Security
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -497,10 +500,21 @@ private fun DownloadingLabel(
             state.downloadStage == DownloadStage.PAUSED
         ) {
             Spacer(Modifier.height(2.dp))
-            val progressText = if (state.totalBytes != null && state.totalBytes > 0) {
+            val baseText = if (state.totalBytes != null && state.totalBytes > 0) {
                 "${formatFileSize(state.downloadedBytes)} / ${formatFileSize(state.totalBytes)}"
             } else {
                 "${progress ?: 0}%"
+            }
+            val progressText = if (state.downloadSpeedBps > 0) {
+                val eta = state.downloadEtaSeconds?.let { formatEtaSeconds(it) }
+                    ?: stringResource(Res.string.download_eta_calculating)
+                baseText + " · " + stringResource(
+                    Res.string.download_speed_eta,
+                    formatFileSize(state.downloadSpeedBps),
+                    eta,
+                )
+            } else {
+                baseText
             }
             KomiText(
                 text = progressText,

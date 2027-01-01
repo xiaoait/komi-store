@@ -4,6 +4,7 @@ import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
 import zed.rainxch.core.domain.model.appearance.ContentWidth
+import zed.rainxch.core.domain.model.appearance.DockGlassStyle
 import zed.rainxch.core.domain.model.appearance.FontTheme
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
 import zed.rainxch.core.domain.model.installation.InstallerType
@@ -57,6 +58,24 @@ sealed interface TweaksAction {
 
     data class OnScrollbarToggled(
         val enabled: Boolean,
+    ) : TweaksAction
+
+    data class OnDetailsWaitAllToggled(
+        val enabled: Boolean,
+    ) : TweaksAction
+
+    data class OnDockGlassStyleSelected(
+        val style: DockGlassStyle,
+    ) : TweaksAction
+
+    data class OnDockGlassTransparencyChanged(
+        val transparency: Float,
+        val persist: Boolean,
+    ) : TweaksAction
+
+    data class OnDockGlassBlurChanged(
+        val blur: Float,
+        val persist: Boolean,
     ) : TweaksAction
 
     data class OnContentWidthSelected(
@@ -157,6 +176,10 @@ sealed interface TweaksAction {
     ) : TweaksAction
 
     data class OnHideSeenToggled(
+        val enabled: Boolean,
+    ) : TweaksAction
+
+    data class OnIncludeStoreAppsInScanToggled(
         val enabled: Boolean,
     ) : TweaksAction
 
@@ -344,4 +367,12 @@ sealed interface TweaksAction {
     data object OnClearSeenHistoryConfirm : TweaksAction
 
     data object OnShareDiagnosticLogs : TweaksAction
+
+    data class OnMigrateExportTarget(
+        val document: String,
+    ) : TweaksAction
+
+    data class OnMigrateImportSource(
+        val document: String,
+    ) : TweaksAction
 }

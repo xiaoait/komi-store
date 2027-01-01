@@ -13,7 +13,10 @@ interface ExternalImportRepository {
 
     suspend fun scheduleInitialScanIfNeeded()
 
-    suspend fun runFullScan(includeUnverified: Boolean = false): ScanResult
+    suspend fun runFullScan(
+        includeUnverified: Boolean = false,
+        onProgress: (checked: Int, total: Int) -> Unit = { _, _ -> },
+    ): ScanResult
 
     suspend fun runDeltaScan(changedPackageNames: Set<String>): ScanResult
 
@@ -32,6 +35,18 @@ interface ExternalImportRepository {
     )
 
     suspend fun unlink(packageName: String)
+
+    // Match: user-rejected repo for a package, remembered across scans.
+    suspend fun blacklistRepo(
+        packageName: String,
+        owner: String,
+        repo: String,
+        sourceHost: String?,
+    )
+
+    fun observeBlacklist(): Flow<List<String>>
+
+    suspend fun removeBlacklistEntry(entry: String)
 
     suspend fun snapshotDecision(packageName: String): ExternalDecisionSnapshot?
 

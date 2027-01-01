@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import zed.rainxch.core.domain.system.ExternalAppCandidate
 import zed.rainxch.core.domain.system.ExternalAppScanner
 import zed.rainxch.core.domain.system.InstallerKind
@@ -19,6 +20,18 @@ class AndroidExternalAppScanner(
     private val appContext = context.applicationContext
     private val packageManager: PackageManager = appContext.packageManager
     private val selfPackageName: String = appContext.packageName
+
+    // Incremental scan cache: unchanged packages (same versionCode,
+    // installer and last update time) reuse the previous candidate and
+    // skip label loading and fingerprint computation, so repeat scans
+    // with the store switch on stay cheap. Process lifetime only.
+    private data class CachedCandidate(
+        val versionCode: Long,
+        val lastUpdateTime: Long,
+        val candidate: ExternalAppCandidate,
+    )
+
+    private val candidateCache = mutableMapOf<String, CachedCandidate>()
 
     override suspend fun isPermissionGranted(): Boolean =
         withContext(Dispatchers.IO) {
@@ -45,19 +58,36 @@ class AndroidExternalAppScanner(
             )
         }
 
-    override suspend fun snapshot(): List<ExternalAppCandidate> =
+    override suspend fun snapshot(): List<ExternalAppCandidate> = snapshot(includeStoreApps = false, onProgress = { _, _ -> })
+
+    override suspend fun snapshot(
+        includeStoreApps: Boolean,
+        onProgress: (checked: Int, total: Int) -> Unit,
+    ): List<ExternalAppCandidate> =
         withContext(Dispatchers.IO) {
             val now = nowMillis()
-            listInstalledPackages(includeMeta = true)
-                .asSequence()
-                .filter { it.packageName != selfPackageName }
-                .mapNotNull { pkgInfo -> toCandidate(pkgInfo, now) }
-                .filterNot { it.installerKind == InstallerKind.SYSTEM }
-                .filterNot { it.installerKind == InstallerKind.STORE_PLAY }
-                .filterNot { it.installerKind == InstallerKind.STORE_AURORA }
-                .filterNot { it.installerKind == InstallerKind.STORE_GALAXY }
-                .filterNot { it.installerKind == InstallerKind.STORE_OEM_OTHER }
-                .toList()
+            val packages =
+                listInstalledPackages(includeMeta = true)
+                    .filter { it.packageName != selfPackageName }
+            val total = packages.size
+            onProgress(0, total)
+            val candidates = mutableListOf<ExternalAppCandidate>()
+            packages.chunked(PROGRESS_CHUNK_SIZE).forEachIndexed { chunkIndex, chunk ->
+                chunk.forEach { pkgInfo ->
+                    val candidate = toCandidateCached(pkgInfo, now) ?: return@forEach
+                    if (candidate.installerKind == InstallerKind.SYSTEM) return@forEach
+                    if (!includeStoreApps && candidate.installerKind in STORE_INSTALLERS) {
+                        return@forEach
+                    }
+                    candidates += candidate
+                }
+                val checked = ((chunkIndex + 1) * PROGRESS_CHUNK_SIZE).coerceAtMost(total)
+                onProgress(checked, total)
+                // Background friendly: let other work interleave between
+                // chunks instead of holding the IO thread for the full list.
+                yield()
+            }
+            candidates
         }
 
     override suspend fun snapshotSingle(packageName: String): ExternalAppCandidate? =
@@ -90,6 +120,23 @@ class AndroidExternalAppScanner(
                 packageManager.getPackageInfo(packageName, flags.toInt())
             }
         }.getOrNull()
+
+    private fun toCandidateCached(
+        pkgInfo: PackageInfo,
+        firstSeenAt: Long,
+    ): ExternalAppCandidate? {
+        val cached = candidateCache[pkgInfo.packageName]
+        if (cached != null &&
+            cached.versionCode == longVersionCode(pkgInfo) &&
+            cached.lastUpdateTime == pkgInfo.lastUpdateTime
+        ) {
+            return cached.candidate
+        }
+        val candidate = toCandidate(pkgInfo, firstSeenAt) ?: return null
+        candidateCache[pkgInfo.packageName] =
+            CachedCandidate(candidate.versionCode, pkgInfo.lastUpdateTime, candidate)
+        return candidate
+    }
 
     private fun toCandidate(
         pkgInfo: PackageInfo,
@@ -133,5 +180,14 @@ class AndroidExternalAppScanner(
     companion object {
         private const val GRANT_THRESHOLD = 30
         private const val INVISIBLE_GUESS = 100
+        private const val PROGRESS_CHUNK_SIZE = 25
+
+        private val STORE_INSTALLERS =
+            setOf(
+                InstallerKind.STORE_PLAY,
+                InstallerKind.STORE_AURORA,
+                InstallerKind.STORE_GALAXY,
+                InstallerKind.STORE_OEM_OTHER,
+            )
     }
 }

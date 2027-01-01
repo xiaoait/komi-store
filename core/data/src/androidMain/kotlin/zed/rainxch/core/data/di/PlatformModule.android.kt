@@ -10,6 +10,8 @@ import zed.rainxch.core.data.local.data_store.createDataStore
 import zed.rainxch.core.data.local.db.AppDatabase
 import zed.rainxch.core.data.local.db.initDatabase
 import zed.rainxch.core.data.network.AndroidDigestVerifier
+import zed.rainxch.core.data.network.AndroidNetworkKindProvider
+import zed.rainxch.core.data.repository.AndroidDataMigrationRepository
 import zed.rainxch.core.data.services.AndroidApkInspector
 import zed.rainxch.core.data.services.AndroidDownloadProgressNotifier
 import zed.rainxch.core.data.services.AndroidDownloader
@@ -43,6 +45,8 @@ import zed.rainxch.core.domain.helpers.ClipboardHelper
 import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.network.DigestVerifier
 import zed.rainxch.core.domain.network.Downloader
+import zed.rainxch.core.domain.network.NetworkKindProvider
+import zed.rainxch.core.domain.repository.DataMigrationRepository
 import zed.rainxch.core.domain.repository.ExternalInstallerRepository
 import zed.rainxch.core.domain.system.ApkInspector
 import zed.rainxch.core.domain.system.DownloadOrchestrator
@@ -56,6 +60,8 @@ import zed.rainxch.core.domain.system.UpdateScheduleManager
 
 actual val corePlatformModule =
     module {
+
+        single<NetworkKindProvider> { AndroidNetworkKindProvider(androidContext()) }
 
         single<Downloader> {
             AndroidDownloader(
@@ -174,6 +180,19 @@ actual val corePlatformModule =
 
         single<AppDatabase> {
             initDatabase(androidContext())
+        }
+
+        single<DataMigrationRepository> {
+            AndroidDataMigrationRepository(
+                context = androidContext(),
+                database = get(),
+                hostTokenRepository = get(),
+                tokenStore = get(),
+                tweaksRepository = get(),
+                proxyRepository = get(),
+                mirrorRepository = get(),
+                logger = get(),
+            )
         }
 
         single<DataStore<Preferences>> {

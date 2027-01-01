@@ -110,7 +110,14 @@ object UpdateVerdict {
             }
 
         val deviceRunsMatchedRelease =
-            !timestampTracked && VersionMath.isExactSameVersion(installed.versionName, matched.tag)
+            !timestampTracked &&
+                (
+                    VersionMath.isExactSameVersion(installed.versionName, matched.tag) ||
+                        (
+                            !VersionMath.versionsReconcilable(installed.versionName, matched.tag) &&
+                                VersionMath.numericCoresEqual(installed.versionName, matched.tag)
+                        )
+                )
 
         val tagVerdict =
             when {

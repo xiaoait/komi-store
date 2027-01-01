@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import kotlinx.collections.immutable.toImmutableList
@@ -22,6 +23,7 @@ import zed.rainxch.core.presentation.utils.toIcon
 import zed.rainxch.core.presentation.utils.toLabel
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.feed_cd_search
+import zed.rainxch.githubstore.core.presentation.res.feed_cd_shuffle
 import zed.rainxch.githubstore.core.presentation.res.feed_platform_all
 import zed.rainxch.githubstore.core.presentation.res.feed_platform_picker_title
 import zed.rainxch.githubstore.core.presentation.res.feed_platform_picker_title_jp
@@ -58,6 +60,22 @@ fun DiscoverySearchButton(
     KomiIconButton(
         icon = Icons.Rounded.Search,
         contentDescription = stringResource(Res.string.feed_cd_search),
+        onClick = onClick,
+        size = KomiIconButtonSize.Sm,
+        modifier = modifier,
+    )
+}
+
+// The backend charts barely change day to day; shuffling the loaded list is
+// how a different batch surfaces without another fetch.
+@Composable
+fun DiscoveryShuffleButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    KomiIconButton(
+        icon = Icons.Rounded.Shuffle,
+        contentDescription = stringResource(Res.string.feed_cd_shuffle),
         onClick = onClick,
         size = KomiIconButtonSize.Sm,
         modifier = modifier,

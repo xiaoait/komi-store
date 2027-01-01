@@ -5,6 +5,8 @@ import zed.rainxch.core.data.dto.BackendRepoResponse
 import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
 import zed.rainxch.core.domain.model.account.github.GithubUser
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
+import zed.rainxch.core.domain.model.repository.RepositorySource
+import zed.rainxch.core.domain.utils.RepositoryUrlParser
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.ExperimentalTime
@@ -37,7 +39,19 @@ fun BackendRepoResponse.toSummary(platform: DiscoveryPlatform = DiscoveryPlatfor
         latestReleaseDate = releaseDateFor(platform),
         latestReleaseTag = platformReleaseFor(platform)?.tag ?: latestReleaseTag,
         dailyStars = dailyStars,
+        sourceHost = sourceHostFromHtmlUrl(),
     )
+
+private fun BackendRepoResponse.sourceHostFromHtmlUrl(): String? {
+    val parsed = RepositoryUrlParser.parse(htmlUrl) ?: return null
+    return when (val source = parsed.source) {
+        RepositorySource.GitHub -> null
+        is RepositorySource.Forgejo -> source.host
+        is RepositorySource.GitLab -> source.host
+        is RepositorySource.GitCode -> source.host
+        is RepositorySource.Gitee -> source.host
+    }
+}
 
 fun BackendRepoResponse.platformReleaseFor(platform: DiscoveryPlatform): BackendPlatformRelease? =
     platformReleases?.get(platform.name.lowercase())

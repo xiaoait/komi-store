@@ -142,6 +142,8 @@
 
     <string name="retry">다시 시도</string>
     <string name="no_description">설명이 없습니다.</string>
+    <string name="description_translate_button">번역</string>
+    <string name="description_show_original">원문 보기</string>
     <string name="no_release_notes">릴리스 노트가 없습니다.</string>
     <string name="report_issue">문제 신고</string>
 
@@ -179,8 +181,19 @@
     <string name="license">라이선스</string>
     <string name="license_none">—</string>
     <string name="fetch_more_from_github">GitHub에서 더 가져오기</string>
+    <string name="fetch_more_from_gitlab">GitLab에서 더 가져오기</string>
+    <string name="fetch_more_from_gitcode">AtomGit에서 더 가져오기</string>
+    <string name="fetch_more_from_gitee">Gitee에서 더 가져오기</string>
     <string name="fetching_from_github">GitHub에서 가져오는 중…</string>
+    <string name="fetching_from_gitlab">GitLab에서 가져오는 중…</string>
+    <string name="fetching_from_gitcode">AtomGit에서 가져오는 중…</string>
+    <string name="fetching_from_gitee">Gitee에서 가져오는 중…</string>
     <string name="no_more_github_results">GitHub에 더 이상 결과가 없습니다</string>
+    <string name="no_more_gitlab_results">GitLab에 더 이상 결과가 없습니다</string>
+    <string name="no_more_gitcode_results">AtomGit에 더 이상 결과가 없습니다</string>
+    <string name="no_more_gitee_results">Gitee에 더 이상 결과가 없습니다</string>
+    <string name="gitlab_token_hint">익명 GitLab 검색은 프로젝트 이름만 일치시켜 작은 프로젝트를 찾지 못합니다. 설정 → 액세스 토큰에 GitLab 토큰을 추가하면 전체 텍스트 검색을 사용할 수 있습니다.</string>
+    <string name="gitee_token_hint">Gitee는 익명 방문자에게 릴리스를 숨기므로 검색에서 Gitee 프로젝트를 아직 확인할 수 없습니다. 설정 → 액세스 토큰에 Gitee 토큰을 추가하면 Gitee 검색과 릴리스를 사용할 수 있습니다.</string>
     <string name="explore_error">GitHub에서 가져오기 실패. 다시 시도하세요.</string>
 
     <string name="architecture_compatible">아키텍처 호환</string>
@@ -428,11 +441,11 @@
     <string name="search_language">언어 검색</string>
     <string name="translation_failed">번역 실패. 다시 시도해주세요.</string>
 
-    <string name="open_github_link">GitHub 링크 열기</string>
-    <string name="clipboard_link_detected">클립보드에서 GitHub 링크 감지됨</string>
+    <string name="open_github_link">저장소 링크 열기</string>
+    <string name="clipboard_link_detected">클립보드에서 저장소 링크 감지됨</string>
     <string name="detected_links">감지된 링크</string>
     <string name="open_in_app">앱에서 열기</string>
-    <string name="no_github_link_in_clipboard">클립보드에서 GitHub 링크를 찾을 수 없습니다</string>
+    <string name="no_github_link_in_clipboard">클립보드에서 저장소 링크를 찾을 수 없습니다</string>
 
     <string name="clear">지우기</string>
     <string name="show_password">비밀번호 표시</string>
@@ -481,8 +494,8 @@
     <string name="link_app_title">앱을 저장소에 연결</string>
     <string name="pick_installed_app">GitHub 저장소에 연결할 설치된 앱을 선택하세요</string>
     <string name="search_apps_hint">앱 검색…</string>
-    <string name="enter_repo_url">GitHub 저장소 URL</string>
-    <string name="repo_url_hint">github.com/owner/repo</string>
+    <string name="enter_repo_url">저장소 URL</string>
+    <string name="repo_url_hint">github.com/owner/repo 또는 gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="validating_repo">확인 중…</string>
     <string name="link_and_track">연결 및 추적</string>
     <string name="checking_release">최신 릴리스 확인 중…</string>
@@ -497,7 +510,7 @@
     <string name="include_pre_releases_description">새로 추적한 앱은 기본적으로 베타 빌드를 포함합니다. 이미 추적 중인 앱은 자체 설정을 유지합니다(앱 세부 정보 화면에서 전환).</string>
     <string name="confirm_uninstall_title">앱을 제거하시겠습니까?</string>
     <string name="confirm_uninstall_message">%1$s을(를) 제거하시겠습니까? 이 작업은 취소할 수 없으며 앱 데이터가 손실될 수 있습니다.</string>
-    <string name="invalid_github_url">잘못된 GitHub URL입니다. 형식: github.com/owner/repo</string>
+    <string name="invalid_github_url">잘못된 저장소 URL입니다. 형식: github.com/owner/repo 또는 gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="repo_not_found">저장소를 찾을 수 없음: %1$s/%2$s</string>
     <string name="rate_limit_try_again">GitHub API 요청 한도를 초과했습니다. 나중에 다시 시도하세요.</string>
     <string name="failed_to_link">연결 실패: %1$s</string>
@@ -636,7 +649,7 @@
     <string name="installer_category_play_store">Play 스토어</string>
     <string name="installer_category_system_update">시스템 업데이트</string>
     <string name="link_smart_search_title">일치하는 리포 찾기</string>
-    <string name="link_smart_search_searching">GitHub에서 일치 항목 검색 중…</string>
+    <string name="link_smart_search_searching">일치 항목 검색 중…</string>
     <string name="link_smart_search_no_matches">자동으로 일치하는 항목을 찾지 못했습니다.</string>
     <string name="link_smart_search_failed">일치 항목을 검색할 수 없습니다.</string>
     <string name="link_smart_search_enter_manually">URL 수동 입력</string>
@@ -686,6 +699,9 @@
     <string name="external_import_overflow_more">더 많은 옵션</string>
     <string name="external_import_overflow_skip_remaining">나머지 건너뛰기</string>
     <string name="external_import_progress_scanning">앱을 스캔하는 중…</string>
+    <string name="external_import_progress_checked_count">앱 %2$d개 중 %1$d개 확인함</string>
+    <string name="tweaks_sources_include_store_apps_title">스캔에 스토어에서 설치한 앱 포함</string>
+    <string name="tweaks_sources_include_store_apps_body">Play, Aurora, Galaxy 및 제조사 스토어에서 설치한 앱도 스캔합니다. 업데이트 알림이 스토어와 중복될 수 있습니다.</string>
     <string name="external_import_progress_auto_importing">일치 항목을 가져오는 중…</string>
     <string name="external_import_progress_working">처리 중…</string>
     <!-- Korean uses "other" only -->
@@ -843,7 +859,7 @@
     <string name="mirror_status_ok">%1$dms</string>
     <string name="mirror_status_degraded">%1$dms</string>
     <string name="mirror_status_down">(다운)</string>
-    <string name="mirror_status_unknown">?</string>
+    <string name="mirror_status_unknown">Not measured yet</string>
     <string name="mirror_custom_label">사용자 정의 미러…</string>
     <string name="mirror_custom_dialog_title">사용자 정의 미러</string>
     <string name="mirror_custom_dialog_hint">https://your-mirror.example/{url}</string>
@@ -1284,7 +1300,7 @@
     <string name="tweaks_privacy_clear_viewed_dialog_confirm">지우기</string>
     <string name="tweaks_privacy_clear_viewed_dialog_title">조회 기록을 지우시겠어요?</string>
     <string name="tweaks_privacy_clear_viewed_title">조회 기록 지우기</string>
-    <string name="tweaks_privacy_clipboard_body">github.com 또는 codeberg.org 링크를 복사하면 열도록 안내합니다.</string>
+    <string name="tweaks_privacy_clipboard_body">GitHub, GitLab, AtomGit, Gitee, Codeberg 또는 Forgejo 저장소 링크를 복사하면 열도록 안내합니다.</string>
     <string name="tweaks_privacy_clipboard_title">클립보드에서 저장소 링크 감지</string>
     <string name="tweaks_privacy_hidden_repos_body">피드와 검색에서 숨긴 저장소입니다.</string>
     <string name="tweaks_privacy_hidden_repos_title">숨긴 저장소</string>
@@ -1415,6 +1431,12 @@
     <string name="star_added">별표함</string>
     <string name="star_removed">별표 제거됨</string>
     <string name="star_sign_in_required">로그인하면 저장소에 별표할 수 있습니다.</string>
+    <string name="star_failed_auth">별표 실패: 로그인이 만료되었습니다. GitHub에 다시 로그인한 뒤 시도하세요.</string>
+    <string name="star_failed_permission">별표 실패: 토큰에 별표 권한이 없습니다. 권한을 확인하거나 다시 로그인하세요.</string>
+    <string name="star_failed_rate_limited">별표 실패: GitHub 요청 제한에 도달했습니다. 나중에 시도하세요.</string>
+    <string name="star_failed_not_found">별표 실패: 저장소를 찾을 수 없거나 현재 토큰에 접근 권한이 없습니다. 토큰 권한을 확인하거나 다시 로그인하세요.</string>
+    <string name="star_failed_server">별표 실패: GitHub 서버 오류입니다. 나중에 시도하세요.</string>
+    <string name="star_failed_network">별표 실패: 네트워크 오류입니다. 연결을 확인하고 다시 시도하세요.</string>
 
     <!-- Repo interactions: comments -->
     <string name="repo_pages_comment_hint">댓글 추가…</string>
@@ -1474,6 +1496,12 @@
     <string name="feed_category_tools">도구</string>
     <string name="feed_cd_profile">프로필</string>
     <string name="feed_cd_search">검색</string>
+    <string name="feed_cd_shuffle">셔플</string>
+    <string name="migrate_export">마이그레이션 데이터 내보내기</string>
+    <string name="migrate_import">마이그레이션 데이터 가져오기</string>
+    <string name="migrate_export_done">마이그레이션 데이터를 내보냈습니다</string>
+    <string name="migrate_import_restarting">가져오기 완료, 다시 시작 중</string>
+    <string name="migrate_failed">마이그레이션 실패</string>
     <string name="feed_empty_reset">필터 초기화</string>
     <string name="feed_empty_subtitle">아직 %2$s용 %1$s 앱이 없습니다.</string>
     <string name="feed_empty_title">아직 아무것도 없습니다</string>
@@ -1521,4 +1549,53 @@
     <string name="tweaks_diagnostics_share_action">공유</string>
     <string name="tweaks_diagnostics_warning">로그는 이 기기에 남으며 앱 데이터가 포함될 수 있습니다. 자동으로 업로드되지 않습니다.</string>
     <string name="tweaks_diagnostics_share_error">진단 로그를 준비하지 못했습니다</string>
+    <string name="releases_rate_limited">릴리스 요청이 제한되었습니다</string>
+    <string name="releases_rate_limited_description">이 플랫폼이 현재 릴리스 요청을 제한하고 있습니다. 몇 분 후 다시 시도하세요.</string>
+    <string name="releases_rate_limited_token_hint">이 플랫폼이 익명 릴리스 요청을 제한하고 있습니다. 설정에서 이 플랫폼의 토큰을 추가하면 본인 할당량을 사용할 수 있습니다. 또는 나중에 다시 시도하세요.</string>
+    <string name="releases_auth_failed">토큰이 거부됨</string>
+    <string name="releases_auth_failed_description">이 플랫폼이 저장된 토큰을 거부했습니다. 설정에서 토큰과 사용자 및 프로젝트 읽기 권한을 확인하세요.</string>
+    <string name="releases_not_found">저장소를 찾을 수 없음</string>
+    <string name="releases_not_found_description">이 플랫폼에서 이 저장소나 릴리스를 찾을 수 없습니다. 이름이 바뀌었거나 삭제되었을 수 있습니다.</string>
+    <string name="releases_rate_limited_retry">%1$d초 후 다시 시도하세요.</string>
+    <string name="search_rate_limited">이 플랫폼이 현재 검색 요청을 제한하고 있습니다. 몇 분 후 다시 시도하세요.</string>
+    <string name="platform_section_other">기타</string>
+    <string name="mirror_auto_mode">Auto line selection</string>
+    <string name="mirror_auto_mode_sub">Measure real download speed, use the fastest line, switch when stalled. Off restores manual choice.</string>
+    <string name="mirror_speed_value">%1$s MB/s</string>
+    <string name="mirror_measure_speed">Measure download speed</string>
+    <string name="mirror_max_concurrent">Downloads at once</string>
+    <string name="mirror_max_concurrent_sub">%1$d at a time, tap to change</string>
+    <string name="mirror_fastest_chosen_speed">Switched to %1$s (%2$s MB/s).</string>
+    <string name="download_speed_eta">%1$s/s · %2$s left</string>
+    <string name="mirror_not_measured">Not measured yet</string>
+    <string name="mirror_unavailable">Unavailable</string>
+    <string name="mirror_auto_current">Auto currently uses %1$s. Tapping a line below turns auto off and uses that line.</string>
+    <string name="download_eta_calculating">계산 중</string>
+    <string name="mirror_segment_threads">Segment threads</string>
+    <string name="mirror_segment_threads_auto">Auto (4 direct, 2 via mirror), tap to change</string>
+    <string name="mirror_segment_threads_sub">%1$d threads, tap to change</string>
+    <string name="mirror_race_mode">Race lines before download</string>
+    <string name="mirror_race_mode_sub">Small test download on each line first, then use the fastest</string>
+    <string name="external_import_batch_confirm_menu">Confirm clear matches</string>
+    <string name="external_import_batch_confirm_title">Confirm matches</string>
+    <string name="external_import_batch_confirm_body">Link %1$d apps whose top match is confident and clearly ahead? The rest stay for review.</string>
+    <string name="external_import_batch_confirm_action">Link %1$d</string>
+    <string name="external_import_blacklist_menu">Rejected matches</string>
+    <string name="external_import_blacklist_title">Rejected matches</string>
+    <string name="external_import_blacklist_empty">No rejected matches.</string>
+    <string name="external_import_blacklist_restore">Restore</string>
+    <string name="external_import_not_this_repo">Not this repo</string>
+    <string name="external_import_conflict_note">%1$s already linked to another app. Check before linking.</string>
+    <string name="external_import_cancel">Cancel</string>
+    <string name="details_wait_all_title">Wait for full details page</string>
+    <string name="details_wait_all_description">Show the details page only after releases, stats and README have all loaded</string>
+    <string name="dock_glass_title">Liquid glass dock</string>
+    <string name="dock_glass_description">Bottom dock style, applies immediately</string>
+    <string name="dock_glass_off">Original</string>
+    <string name="dock_glass_capsule">Floating capsule</string>
+    <string name="dock_glass_full_width">Full-width frosted</string>
+    <string name="dock_glass_slider">Liquid slider</string>
+    <string name="dock_glass_outline">Minimal outline</string>
+    <string name="dock_glass_transparency">Transparency</string>
+    <string name="dock_glass_blur">Blur</string>
 </resources>

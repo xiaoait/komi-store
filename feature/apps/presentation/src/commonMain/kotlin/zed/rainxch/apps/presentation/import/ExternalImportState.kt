@@ -11,6 +11,8 @@ import zed.rainxch.apps.presentation.import.model.RepoSuggestionUi
 data class ExternalImportState(
     val phase: ImportPhase = ImportPhase.Idle,
     val totalCandidates: Int = 0,
+    val scanChecked: Int = 0,
+    val scanTotal: Int = 0,
     val autoImported: Int = 0,
     val skipped: Int = 0,
     val manuallyLinked: Int = 0,
@@ -31,5 +33,7 @@ data class ExternalImportState(
     val confettiPlayCount: Int = 0,
     val trackedCount: Int = 0,
     val scanStartedAtMs: Long? = null,
+    val batchConfirmCount: Int? = null,
+    val blacklistEntries: ImmutableList<String>? = null,
     val isSkipAvailable: Boolean = false,
 )

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.runtime.Composable
@@ -77,11 +78,16 @@ import zed.rainxch.core.presentation.personality.manga.decoration.hardShadow
 import zed.rainxch.core.presentation.spacing.Spacing
 import zed.rainxch.core.presentation.utils.formatReleasedAgo
 import zed.rainxch.details.presentation.model.DownloadStage
+import zed.rainxch.details.presentation.model.TranslationState
+import zed.rainxch.details.presentation.utils.DescriptionChip
 import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.description_show_original
+import zed.rainxch.githubstore.core.presentation.res.description_translate_button
 import zed.rainxch.githubstore.core.presentation.res.details_last_push
 import zed.rainxch.githubstore.core.presentation.res.forked_repository
 import zed.rainxch.githubstore.core.presentation.res.no_description
 import zed.rainxch.githubstore.core.presentation.res.self_owned_badge
+import zed.rainxch.githubstore.core.presentation.res.translation_card_subtitle_translating
 
 // Classic sets the header on a tinted card (the page takes its colors from the app's icon, see
 // DetailsRoot) and badges the picture with the install status; Manga inks it into a panel with the
@@ -104,6 +110,9 @@ fun AppHeader(
     appLabel: String? = null,
     onAppLabelClick: () -> Unit = {},
     onOwnerClick: () -> Unit = {},
+    descriptionTranslation: TranslationState = TranslationState(),
+    descriptionChip: DescriptionChip = DescriptionChip.HIDDEN,
+    onToggleDescriptionTranslation: () -> Unit = {},
 ) {
     val personality = LocalPersonality.current
     val manga = personality is MangaPersonality
@@ -136,6 +145,9 @@ fun AppHeader(
             playEntrance = playEntrance,
             isCurrentUserOwner = isCurrentUserOwner,
             onOwnerClick = onOwnerClick,
+            descriptionTranslation = descriptionTranslation,
+            descriptionChip = descriptionChip,
+            onToggleDescriptionTranslation = onToggleDescriptionTranslation,
         ) {
             HeaderChips(
                 installedApp = installedApp,
@@ -182,6 +194,9 @@ private fun HeaderBody(
     playEntrance: Boolean,
     isCurrentUserOwner: Boolean,
     onOwnerClick: () -> Unit,
+    descriptionTranslation: TranslationState,
+    descriptionChip: DescriptionChip,
+    onToggleDescriptionTranslation: () -> Unit,
     chips: @Composable () -> Unit,
 ) {
     val personality = LocalPersonality.current
@@ -194,6 +209,7 @@ private fun HeaderBody(
             HeaderPicture(
                 deviceApp = deviceApp,
                 avatarUrl = avatarUrl,
+                ownerLabel = owner,
                 status = status,
                 downloadStage = downloadStage,
                 progress = progress,
@@ -209,11 +225,82 @@ private fun HeaderBody(
                 LastPush(repository = repository)
             }
         }
-        KomiText(
-            text = repository.description ?: stringResource(Res.string.no_description),
-            role = KomiTextRole.Body,
-            color = personality.colors.onSurfaceVariant,
-        )
+        // Render from the same translation state the chip label reads.
+        // The mapper also swaps the description into the repository, but
+        // deriving both from one state keeps text and chip from ever
+        // disagreeing, which showed English text under a show original
+        // chip on AtomGit details.
+        val shownDescription =
+            if (descriptionTranslation.isShowingTranslation) {
+                descriptionTranslation.translatedText?.takeIf { it.isNotBlank() }
+                    ?: repository.description
+            } else {
+                repository.description
+            }
+        // Mini manual fallback tucked at the end of the description row,
+        // low emphasis so it does not compete with the header. The
+        // visual pill is small; the clickable padding around it keeps
+        // the touch target reasonable. Auto translate stays primary.
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            KomiText(
+                text = shownDescription ?: stringResource(Res.string.no_description),
+                role = KomiTextRole.Body,
+                color = personality.colors.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (descriptionChip != DescriptionChip.HIDDEN) {
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(
+                                enabled = !descriptionTranslation.isTranslating,
+                                onClick = onToggleDescriptionTranslation,
+                            ).padding(horizontal = 4.dp, vertical = 6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier =
+                            Modifier
+                                .background(
+                                    personality.colors.surfaceContainerHigh,
+                                    RoundedCornerShape(50),
+                                ).padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        KomiIcon(
+                            imageVector = Icons.Outlined.Translate,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                            tint = personality.colors.onSurfaceVariant,
+                        )
+                        KomiText(
+                            text =
+                                when (descriptionChip) {
+                                    DescriptionChip.TRANSLATING -> {
+                                        stringResource(
+                                            Res.string.translation_card_subtitle_translating,
+                                        )
+                                    }
+
+                                    DescriptionChip.SHOW_ORIGINAL -> {
+                                        stringResource(Res.string.description_show_original)
+                                    }
+
+                                    else -> {
+                                        stringResource(Res.string.description_translate_button)
+                                    }
+                                },
+                            role = KomiTextRole.LabelSmall,
+                            color = personality.colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
         chips()
     }
 }
@@ -227,6 +314,7 @@ private fun HeaderBody(
 private fun HeaderPicture(
     deviceApp: InstalledApp?,
     avatarUrl: String?,
+    ownerLabel: String,
     status: HeaderStatus?,
     downloadStage: DownloadStage,
     progress: () -> Float,
@@ -281,7 +369,7 @@ private fun HeaderPicture(
                     .background(if (manga || deviceApp == null) colors.surfaceContainerHigh else colors.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            PictureImage(deviceApp = deviceApp, avatarUrl = avatarUrl, plated = !manga)
+            PictureImage(deviceApp = deviceApp, avatarUrl = avatarUrl, ownerLabel = ownerLabel, plated = !manga)
         }
         DownloadRing(downloadStage = downloadStage, progress = progress)
         if (status != null) {
@@ -302,6 +390,7 @@ private fun HeaderPicture(
 private fun PictureImage(
     deviceApp: InstalledApp?,
     avatarUrl: String?,
+    ownerLabel: String,
     plated: Boolean,
 ) {
     if (deviceApp != null) {
@@ -312,7 +401,7 @@ private fun PictureImage(
             avatarFallbackUrl = avatarUrl,
         )
     } else {
-        GitHubStoreImage(imageModel = { avatarUrl }, modifier = Modifier.fillMaxSize())
+        GitHubStoreImage(imageModel = { avatarUrl }, modifier = Modifier.fillMaxSize(), fallbackLabel = ownerLabel)
     }
 }
 

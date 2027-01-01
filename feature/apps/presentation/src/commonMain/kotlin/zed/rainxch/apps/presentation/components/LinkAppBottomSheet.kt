@@ -581,6 +581,9 @@ private fun SuggestionRow(
                             RepoMatchSource.MANUAL -> stringResource(Res.string.match_source_manual)
                             RepoMatchSource.FORGEJO_SEARCH -> stringResource(Res.string.match_source_search)
                             RepoMatchSource.GITHUB_SEARCH -> stringResource(Res.string.match_source_search)
+                            RepoMatchSource.GITLAB_SEARCH -> stringResource(Res.string.match_source_search)
+                            RepoMatchSource.GITCODE_SEARCH -> stringResource(Res.string.match_source_search)
+                            RepoMatchSource.GITEE_SEARCH -> stringResource(Res.string.match_source_search)
                             RepoMatchSource.STARRED -> stringResource(Res.string.match_source_starred)
                         },
                         role = KomiTextRole.Caption,

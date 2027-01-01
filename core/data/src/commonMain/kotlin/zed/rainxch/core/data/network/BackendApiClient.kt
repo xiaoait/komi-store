@@ -265,8 +265,8 @@ class BackendApiClient(
                     parameter("per_page", perPage)
                     if (token != null) header(X_GITHUB_TOKEN_HEADER, token)
                     timeout {
-                        requestTimeoutMillis = 15_000
-                        socketTimeoutMillis = 15_000
+                        requestTimeoutMillis = 10_000
+                        socketTimeoutMillis = 10_000
                     }
                 }
             when {
@@ -286,8 +286,8 @@ class BackendApiClient(
                 httpClient.get("readme/$owner/$name") {
                     if (token != null) header(X_GITHUB_TOKEN_HEADER, token)
                     timeout {
-                        requestTimeoutMillis = 15_000
-                        socketTimeoutMillis = 15_000
+                        requestTimeoutMillis = 10_000
+                        socketTimeoutMillis = 10_000
                     }
                 }
             when {
@@ -332,8 +332,8 @@ class BackendApiClient(
                 httpClient.get("user/$username") {
                     if (token != null) header(X_GITHUB_TOKEN_HEADER, token)
                     timeout {
-                        requestTimeoutMillis = 15_000
-                        socketTimeoutMillis = 15_000
+                        requestTimeoutMillis = 8_000
+                        socketTimeoutMillis = 8_000
                     }
                 }
             when {

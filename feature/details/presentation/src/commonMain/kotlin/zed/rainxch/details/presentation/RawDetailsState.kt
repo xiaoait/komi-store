@@ -25,6 +25,7 @@ import zed.rainxch.details.presentation.model.TranslationTarget
 
 internal data class RawDetailsState(
     val isLoading: Boolean = true,
+    val isLoadingReleases: Boolean = false,
     val isCurrentUserOwner: Boolean = false,
     val isRefreshing: Boolean = false,
     val refreshCooldownUntilEpochMs: Long? = null,
@@ -36,6 +37,11 @@ internal data class RawDetailsState(
     val selectedRelease: GithubRelease? = null,
     val allReleases: List<GithubRelease> = emptyList(),
     val releasesLoadFailed: Boolean = false,
+    val releasesRateLimited: Boolean = false,
+    val releasesTokenHint: Boolean = false,
+    val releasesRetryAfterSeconds: Long? = null,
+    val releasesAuthFailed: Boolean = false,
+    val releasesNotFound: Boolean = false,
     val isRetryingReleases: Boolean = false,
     val isReleaseSelectorVisible: Boolean = false,
     val selectedReleaseCategory: ReleaseCategory = ReleaseCategory.STABLE,
@@ -48,6 +54,8 @@ internal data class RawDetailsState(
     val downloadProgressPercent: Int? = null,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long? = null,
+    val downloadSpeedBps: Long = 0L,
+    val downloadEtaSeconds: Long? = null,
     val isInstalling: Boolean = false,
     val downloadError: String? = null,
     val installError: String? = null,

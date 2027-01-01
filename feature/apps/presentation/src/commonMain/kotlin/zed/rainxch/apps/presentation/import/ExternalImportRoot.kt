@@ -5,7 +5,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import zed.rainxch.core.presentation.components.buttons.KomiButton
+import zed.rainxch.core.presentation.components.overlays.KomiDialog
 import zed.rainxch.core.presentation.components.overlays.KomiDropdown
+import zed.rainxch.core.presentation.components.text.KomiText
+import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.components.overlays.KomiMenuItem
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import androidx.compose.runtime.Composable
@@ -39,6 +46,15 @@ import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.external_import_batch_confirm_action
+import zed.rainxch.githubstore.core.presentation.res.external_import_batch_confirm_body
+import zed.rainxch.githubstore.core.presentation.res.external_import_batch_confirm_menu
+import zed.rainxch.githubstore.core.presentation.res.external_import_batch_confirm_title
+import zed.rainxch.githubstore.core.presentation.res.external_import_blacklist_empty
+import zed.rainxch.githubstore.core.presentation.res.external_import_blacklist_menu
+import zed.rainxch.githubstore.core.presentation.res.external_import_blacklist_restore
+import zed.rainxch.githubstore.core.presentation.res.external_import_blacklist_title
+import zed.rainxch.githubstore.core.presentation.res.external_import_cancel
 import zed.rainxch.githubstore.core.presentation.res.external_import_overflow_more
 import zed.rainxch.githubstore.core.presentation.res.external_import_overflow_skip_remaining
 import zed.rainxch.githubstore.core.presentation.res.external_import_top_bar_title
@@ -47,7 +63,7 @@ import zed.rainxch.githubstore.core.presentation.res.external_import_undo_action
 @Composable
 fun ExternalImportRoot(
     onNavigateBack: () -> Unit,
-    onNavigateToDetails: (repoId: Long) -> Unit,
+    onNavigateToDetails: (repoId: Long, owner: String, repo: String, sourceHost: String?) -> Unit,
     onAddManually: () -> Unit,
     viewModel: ExternalImportViewModel = koinViewModel(),
 ) {
@@ -58,7 +74,8 @@ fun ExternalImportRoot(
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
             ExternalImportEvent.NavigateBack -> onNavigateBack()
-            is ExternalImportEvent.NavigateToDetails -> onNavigateToDetails(event.repoId)
+            is ExternalImportEvent.NavigateToDetails ->
+                onNavigateToDetails(event.repoId, event.owner, event.repo, event.sourceHost)
             ExternalImportEvent.NavigateBackAndOpenManualLink -> onAddManually()
             is ExternalImportEvent.ShowError -> {
                 scope.launch { toastState.danger(event.message) }
@@ -101,12 +118,26 @@ fun ExternalImportRoot(
                             KomiDropdown(
                                 entries = persistentListOf(
                                     KomiMenuItem(
+                                        id = "batch_confirm",
+                                        label = stringResource(Res.string.external_import_batch_confirm_menu),
+                                    ),
+                                    KomiMenuItem(
+                                        id = "blacklist",
+                                        label = stringResource(Res.string.external_import_blacklist_menu),
+                                    ),
+                                    KomiMenuItem(
                                         id = "skip_remaining",
                                         label = stringResource(Res.string.external_import_overflow_skip_remaining),
                                     ),
                                 ),
                                 onSelect = { item ->
                                     when (item.id) {
+                                        "batch_confirm" ->
+                                            viewModel.onAction(ExternalImportAction.OnBatchConfirmRequest)
+
+                                        "blacklist" ->
+                                            viewModel.onAction(ExternalImportAction.OnShowBlacklist)
+
                                         "skip_remaining" ->
                                             viewModel.onAction(ExternalImportAction.OnSkipRemaining)
                                     }
@@ -134,6 +165,8 @@ fun ExternalImportRoot(
                         ImportProgressScreen(
                             phase = state.phase,
                             totalCandidates = state.totalCandidates,
+                            scanChecked = state.scanChecked,
+                            scanTotal = state.scanTotal,
                             canSkip = state.isSkipAvailable &&
                                     (state.phase == ImportPhase.Scanning ||
                                             state.phase == ImportPhase.AutoImporting),
@@ -213,6 +246,11 @@ fun ExternalImportRoot(
                                 onAddManually = {
                                     viewModel.onAction(ExternalImportAction.OnAddManually)
                                 },
+                                onBlacklist = { pkg, suggestion ->
+                                    viewModel.onAction(
+                                        ExternalImportAction.OnBlacklistSuggestion(pkg, suggestion),
+                                    )
+                                },
                             )
                         }
                     }
@@ -237,6 +275,103 @@ fun ExternalImportRoot(
                             )
                         }
                     }
+                }
+
+                state.batchConfirmCount?.let { count ->
+                    KomiDialog(
+                        onDismissRequest = {
+                            viewModel.onAction(ExternalImportAction.OnBatchConfirmDismiss)
+                        },
+                        confirmButton = {
+                            KomiButton(
+                                onClick = {
+                                    viewModel.onAction(ExternalImportAction.OnBatchConfirmConfirmed)
+                                },
+                                label = stringResource(
+                                    Res.string.external_import_batch_confirm_action,
+                                    count,
+                                ),
+                                variant = KomiButtonVariant.Primary,
+                            )
+                        },
+                        dismissButton = {
+                            KomiButton(
+                                onClick = {
+                                    viewModel.onAction(ExternalImportAction.OnBatchConfirmDismiss)
+                                },
+                                label = stringResource(Res.string.external_import_cancel),
+                                variant = KomiButtonVariant.Text,
+                            )
+                        },
+                        title = {
+                            KomiText(
+                                text = stringResource(Res.string.external_import_batch_confirm_title),
+                                role = KomiTextRole.CardTitle,
+                            )
+                        },
+                        text = {
+                            KomiText(
+                                text = stringResource(
+                                    Res.string.external_import_batch_confirm_body,
+                                    count,
+                                ),
+                                role = KomiTextRole.Body,
+                            )
+                        },
+                    )
+                }
+
+                state.blacklistEntries?.let { entries ->
+                    KomiDialog(
+                        onDismissRequest = {
+                            viewModel.onAction(ExternalImportAction.OnDismissBlacklist)
+                        },
+                        confirmButton = {
+                            KomiButton(
+                                onClick = {
+                                    viewModel.onAction(ExternalImportAction.OnDismissBlacklist)
+                                },
+                                label = stringResource(Res.string.external_import_cancel),
+                                variant = KomiButtonVariant.Text,
+                            )
+                        },
+                        title = {
+                            KomiText(
+                                text = stringResource(Res.string.external_import_blacklist_title),
+                                role = KomiTextRole.CardTitle,
+                            )
+                        },
+                        text = {
+                            Column {
+                                if (entries.isEmpty()) {
+                                    KomiText(
+                                        text = stringResource(Res.string.external_import_blacklist_empty),
+                                        role = KomiTextRole.Body,
+                                    )
+                                }
+                                entries.forEach { entry ->
+                                    Row(modifier = Modifier.fillMaxWidth()) {
+                                        KomiText(
+                                            text = entry,
+                                            role = KomiTextRole.Body,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        KomiButton(
+                                            onClick = {
+                                                viewModel.onAction(
+                                                    ExternalImportAction.OnRestoreBlacklistEntry(entry),
+                                                )
+                                            },
+                                            label = stringResource(
+                                                Res.string.external_import_blacklist_restore,
+                                            ),
+                                            variant = KomiButtonVariant.Text,
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    )
                 }
 
                 if (state.phase == ImportPhase.Done && state.confettiPlayCount > 0) {

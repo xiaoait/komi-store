@@ -579,4 +579,18 @@ class PartialDownloadLogicTest {
             "the caller hashes with this exact string; the gate must not reshape, trim or lowercase it",
         )
     }
+
+    @Test
+    fun segment_state_round_trips_for_resume() {
+        val identity =
+            PartialIdentity(
+                assetId = 7L,
+                digest = "sha256:abc",
+                size = 80_000_000L,
+                segmentWritten = listOf(1_000_000L, 500_000L, 0L, 2_000_000L),
+            )
+        val parsed = PartialIdentity.parse(identity.serialize())
+        assertEquals(identity, parsed)
+        assertEquals(3_500_000L, parsed?.segmentWritten?.sum())
+    }
 }

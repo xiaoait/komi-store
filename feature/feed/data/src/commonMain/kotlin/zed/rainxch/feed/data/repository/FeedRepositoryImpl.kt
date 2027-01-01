@@ -9,26 +9,41 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
 import zed.rainxch.core.data.cache.CacheManager
 import zed.rainxch.core.data.dto.BackendFeedResponse
+import zed.rainxch.core.data.dto.GitLabProjectNetwork
 import zed.rainxch.core.data.mappers.toSummary
 import zed.rainxch.core.data.network.BackendApiClient
+import zed.rainxch.core.data.network.GitLabClientRegistry
 import zed.rainxch.core.data.network.OFFLINE_MIRROR_BASE
 import zed.rainxch.core.domain.logging.KomiStoreLogger
+import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
+import zed.rainxch.core.domain.utils.RepositoryUrlParser
+import zed.rainxch.core.domain.utils.assetPlatformOf
 import zed.rainxch.feed.domain.model.FeedPage
 import zed.rainxch.feed.domain.repository.FeedRepository
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 @OptIn(ExperimentalTime::class)
 class FeedRepositoryImpl(
     private val backendApiClient: BackendApiClient,
+    private val gitlabClientRegistry: GitLabClientRegistry,
     private val cacheManager: CacheManager,
     private val logger: KomiStoreLogger,
 ) : FeedRepository {
@@ -47,6 +62,9 @@ class FeedRepositoryImpl(
             }
             expectSuccess = false
         }
+
+    private val mixinCacheMutex = Mutex()
+    private val mixinCache = mutableMapOf<DiscoveryPlatform, Pair<Instant, List<GithubRepoSummary>>>()
 
     override suspend fun getFeed(
         platform: DiscoveryPlatform,
@@ -82,6 +100,111 @@ class FeedRepositoryImpl(
                     Result.failure(error)
                 },
             )
+        }
+
+    override suspend fun getGitlabMixins(
+        platform: DiscoveryPlatform,
+        forceRefresh: Boolean,
+    ): List<GithubRepoSummary> {
+        val topic =
+            when (platform) {
+                DiscoveryPlatform.Android, DiscoveryPlatform.All -> "android"
+                DiscoveryPlatform.Windows -> "windows"
+                DiscoveryPlatform.Macos -> "macos"
+                DiscoveryPlatform.Linux -> "linux"
+                DiscoveryPlatform.Ios -> return emptyList()
+            }
+
+        if (!forceRefresh) {
+            val cached = mixinCacheMutex.withLock { mixinCache[platform] }
+            if (cached != null && Clock.System.now() - cached.first < MIXIN_CACHE_TTL) {
+                return cached.second
+            }
+        }
+
+        val mixins =
+            try {
+                withContext(Dispatchers.IO) {
+                    currentCoroutineContext().ensureActive()
+                    val client = gitlabClientRegistry.clientFor(RepositoryUrlParser.GITLAB_HOST)
+                    val candidates =
+                        client
+                            .listProjectsByTopic(topic = topic, perPage = MIXIN_CANDIDATES)
+                            .getOrNull()
+                            .orEmpty()
+                    if (candidates.isEmpty()) {
+                        emptyList()
+                    } else {
+                        val semaphore = Semaphore(MIXIN_VERIFY_CONCURRENCY)
+                        coroutineScope {
+                            candidates
+                                .map { project ->
+                                    async {
+                                        semaphore.withPermit {
+                                            withTimeoutOrNull(MIXIN_CHECK_TIMEOUT_MS) {
+                                                verifyGitlabMixin(project, platform)
+                                            }
+                                        }
+                                    }
+                                }.awaitAll()
+                                .filterNotNull()
+                                .take(MIXIN_LIMIT)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warn("GitLab mix-ins failed: ${e.message}")
+                emptyList()
+            }
+
+        mixinCacheMutex.withLock {
+            mixinCache[platform] = Clock.System.now() to mixins
+        }
+        return mixins
+    }
+
+    private suspend fun verifyGitlabMixin(
+        project: GitLabProjectNetwork,
+        platform: DiscoveryPlatform,
+    ): GithubRepoSummary? =
+        try {
+            val client = gitlabClientRegistry.clientFor(RepositoryUrlParser.GITLAB_HOST)
+            val releases =
+                client
+                    .getReleases(project.pathWithNamespace, perPage = 5)
+                    .getOrNull()
+                    .orEmpty()
+            val stable =
+                releases.firstOrNull { it.draft != true && it.prerelease != true }
+            if (stable == null || stable.assets.isEmpty()) {
+                null
+            } else {
+                val assetPlatforms =
+                    stable.assets
+                        .mapNotNull { assetPlatformOf(it.name) }
+                        .distinct()
+                val matches =
+                    if (platform == DiscoveryPlatform.All) {
+                        assetPlatforms.isNotEmpty()
+                    } else {
+                        platform in assetPlatforms
+                    }
+                if (!matches) {
+                    null
+                } else {
+                    val summary = project.toSummary(RepositoryUrlParser.GITLAB_HOST)
+                    summary.copy(
+                        updatedAt = stable.publishedAt ?: summary.updatedAt,
+                        availablePlatforms = assetPlatforms,
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
 
     private suspend fun fetchOffline(platform: DiscoveryPlatform): FeedPage? {
@@ -163,5 +286,10 @@ class FeedRepositoryImpl(
 
     companion object {
         private const val ALL_TOKEN = "all"
+        private const val MIXIN_CANDIDATES = 15
+        private const val MIXIN_LIMIT = 8
+        private const val MIXIN_VERIFY_CONCURRENCY = 8
+        private const val MIXIN_CHECK_TIMEOUT_MS = 5_000L
+        private val MIXIN_CACHE_TTL = 1.hours
     }
 }

@@ -20,6 +20,9 @@ val detailsModule =
                 localizationManager = get(),
                 cacheManager = get(),
                 forgejoClientRegistry = get(),
+                gitlabClientRegistry = get(),
+                gitcodeClientRegistry = get(),
+                giteeClientRegistry = get(),
                 tokenStore = get(),
             )
         }

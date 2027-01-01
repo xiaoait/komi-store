@@ -178,6 +178,8 @@
     <string name="retry">Retry</string>
     <string name="error_state_go_back">Go back</string>
     <string name="no_description">No description provided.</string>
+    <string name="description_translate_button">Translate</string>
+    <string name="description_show_original">Show original</string>
     <string name="no_release_notes">No release notes.</string>
 
     <!-- Headers -->
@@ -197,7 +199,7 @@
     <string name="installer_category_play_store">Play Store</string>
     <string name="installer_category_system_update">System update</string>
     <string name="link_smart_search_title">Find matching repo</string>
-    <string name="link_smart_search_searching">Searching GitHub for a match…</string>
+    <string name="link_smart_search_searching">Searching for a match…</string>
     <string name="link_smart_search_no_matches">No automatic matches found.</string>
     <string name="link_smart_search_failed">Could not search for matches.</string>
     <string name="link_smart_search_enter_manually">Enter URL manually</string>
@@ -271,8 +273,19 @@
 
     <!-- Explore -->
     <string name="fetch_more_from_github">Fetch more from GitHub</string>
+    <string name="fetch_more_from_gitlab">Fetch more from GitLab</string>
+    <string name="fetch_more_from_gitcode">Fetch more from AtomGit</string>
+    <string name="fetch_more_from_gitee">Fetch more from Gitee</string>
     <string name="fetching_from_github">Fetching from GitHub…</string>
+    <string name="fetching_from_gitlab">Fetching from GitLab…</string>
+    <string name="fetching_from_gitcode">Fetching from AtomGit…</string>
+    <string name="fetching_from_gitee">Fetching from Gitee…</string>
     <string name="no_more_github_results">No more results on GitHub</string>
+    <string name="no_more_gitlab_results">No more results on GitLab</string>
+    <string name="no_more_gitcode_results">No more results on AtomGit</string>
+    <string name="no_more_gitee_results">No more results on Gitee</string>
+    <string name="gitlab_token_hint">Anonymous GitLab search only matches project names and misses smaller projects. Add a GitLab token in Settings → Access Tokens to unlock full-text search.</string>
+    <string name="gitee_token_hint">Gitee hides releases from anonymous visitors, so search cannot verify Gitee projects yet. Add a Gitee token in Settings → Access Tokens to unlock Gitee search and releases.</string>
     <string name="explore_error">Failed to fetch from GitHub. Try again.</string>
 
     <string name="architecture_compatible">Architecture compatible</string>
@@ -553,11 +566,11 @@
     <string name="select_language">Select language</string>
 
     <!-- Search - GitHub Link -->
-    <string name="open_github_link">Open GitHub Link</string>
-    <string name="clipboard_link_detected">GitHub link detected in clipboard</string>
+    <string name="open_github_link">Open Repository Link</string>
+    <string name="clipboard_link_detected">Repository link detected in clipboard</string>
     <string name="detected_links">Detected Links</string>
     <string name="open_in_app">Open in app</string>
-    <string name="no_github_link_in_clipboard">No GitHub link found in clipboard</string>
+    <string name="no_github_link_in_clipboard">No repository link found in clipboard</string>
 
     <string name="delete_all">Delete All</string>
     <string name="delete_downloads_confirmation_title">Delete all downloads?</string>
@@ -649,8 +662,8 @@
     <string name="link_app_title">Link app to repository</string>
     <string name="pick_installed_app">Pick an installed app to link with a GitHub repository</string>
     <string name="search_apps_hint">Search apps…</string>
-    <string name="enter_repo_url">GitHub repository URL</string>
-    <string name="repo_url_hint">github.com/owner/repo</string>
+    <string name="enter_repo_url">Repository URL</string>
+    <string name="repo_url_hint">github.com/owner/repo or gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="validating_repo">Validating…</string>
     <string name="link_and_track">Link &amp; Track</string>
     <string name="checking_release">Checking latest release…</string>
@@ -721,7 +734,7 @@
     <string name="confirm_discard_pending_title">Discard pending install?</string>
     <string name="confirm_discard_pending_message">Drop the parked installer for %1$s and remove the row from your apps list? The downloaded APK will be deleted.</string>
 
-    <string name="invalid_github_url">Invalid GitHub URL. Use format: github.com/owner/repo</string>
+    <string name="invalid_github_url">Invalid repository URL. Use format: github.com/owner/repo or gitlab.com/owner/repo, atomgit.com/owner/repo, gitee.com/owner/repo</string>
     <string name="repo_not_found">Repository not found: %1$s/%2$s</string>
     <string name="rate_limit_try_again">GitHub API rate limit exceeded. Try again later.</string>
     <string name="failed_to_link">Failed to link: %1$s</string>
@@ -900,6 +913,9 @@
     <string name="external_import_overflow_more">More options</string>
     <string name="external_import_overflow_skip_remaining">Skip remaining</string>
     <string name="external_import_progress_scanning">Scanning your apps…</string>
+    <string name="external_import_progress_checked_count">Checked %1$d of %2$d apps</string>
+    <string name="tweaks_sources_include_store_apps_title">Include store-installed apps in scan</string>
+    <string name="tweaks_sources_include_store_apps_body">Also scan apps installed from Play, Aurora, Galaxy and OEM stores. Update reminders may duplicate the store ones.</string>
     <string name="external_import_progress_auto_importing">Importing matches…</string>
     <string name="external_import_progress_working">Working…</string>
     <string name="external_import_progress_skip">Skip and review later</string>
@@ -1074,7 +1090,7 @@
     <string name="mirror_status_ok">%1$dms</string>
     <string name="mirror_status_degraded">%1$dms</string>
     <string name="mirror_status_down">(down)</string>
-    <string name="mirror_status_unknown">?</string>
+    <string name="mirror_status_unknown">Not measured yet</string>
 
     <!-- Mirror - Custom -->
     <string name="mirror_custom_label">Custom mirror…</string>
@@ -1164,6 +1180,14 @@
     <string name="profile_section_library">Library</string>
     <string name="profile_section_updates">Updates</string>
     <string name="profile_section_account">Account</string>
+    <string name="profile_login_method">Sign-in method: %1$s</string>
+    <string name="profile_login_method_device">Device code</string>
+    <string name="profile_login_method_web">Web sign-in</string>
+    <string name="profile_login_method_pat">Personal access token</string>
+    <string name="profile_login_method_unknown">Not recorded (signed in on an older version)</string>
+    <string name="profile_login_scope">Granted permissions (scope): %1$s</string>
+    <string name="profile_login_scope_unknown">Granted permissions (scope): not recorded. Sign in again to record them.</string>
+    <string name="profile_login_scope_no_star">This scope cannot star repositories. On GitHub, open Settings, then Applications, then Authorized OAuth Apps, revoke this app, then sign in again with a device code.</string>
     <string name="appearance_section_mode">Mode</string>
     <string name="appearance_section_paper">Paper</string>
     <string name="paper_day">Day</string>
@@ -1392,7 +1416,7 @@
 
     <string name="tweaks_privacy_browsing_history_section">Browsing history</string>
     <string name="tweaks_privacy_usage_data_section">Usage data</string>    <string name="tweaks_privacy_clipboard_title">Detect repo links in clipboard</string>
-    <string name="tweaks_privacy_clipboard_body">When you copy a github.com or codeberg.org link, we'll prompt to open it.</string>
+    <string name="tweaks_privacy_clipboard_body">When you copy a GitHub, GitLab, AtomGit, Gitee, Codeberg or Forgejo repository link, we'll prompt to open it.</string>
     <string name="tweaks_privacy_hide_seen_title">Hide repos I've already viewed</string>
     <string name="tweaks_privacy_hide_seen_body">Skip seen repos in feeds and search.</string>
     <string name="tweaks_privacy_clear_viewed_title">Clear viewed history</string>
@@ -1504,6 +1528,12 @@
     <string name="star_added">Starred</string>
     <string name="star_removed">Star removed</string>
     <string name="star_sign_in_required">Sign in to star repositories.</string>
+    <string name="star_failed_auth">Star failed: sign-in expired. Sign in to GitHub again, then retry.</string>
+    <string name="star_failed_permission">Star failed: your token cannot star repositories. Check the sign-in method and scope on your profile page. If the scope has no repo, revoke this app under GitHub Settings, Applications, Authorized OAuth Apps, then sign in again with a device code.</string>
+    <string name="star_failed_rate_limited">Star failed: GitHub rate limit reached. Try again later.</string>
+    <string name="star_failed_not_found">Star failed: repository not found or the current token cannot access it. Check token permissions or sign in again.</string>
+    <string name="star_failed_server">Star failed: GitHub server error. Try again later.</string>
+    <string name="star_failed_network">Star failed: network error. Check your connection and retry.</string>
 
     <!-- Repo interactions: comments -->
     <string name="repo_pages_comment_hint">Add a comment…</string>
@@ -1540,6 +1570,12 @@
     <string name="feed_masthead_subtitle">発見 · DISCOVER APPS</string>
     <string name="feed_browsing">Browsing</string>
     <string name="feed_cd_search">Search</string>
+    <string name="feed_cd_shuffle">Shuffle</string>
+    <string name="migrate_export">Export migration data</string>
+    <string name="migrate_import">Import migration data</string>
+    <string name="migrate_export_done">Migration data exported</string>
+    <string name="migrate_import_restarting">Import complete, restarting</string>
+    <string name="migrate_failed">Migration failed</string>
     <string name="feed_cd_profile">Profile</string>
     <string name="feed_platform_picker_title">Choose your OS</string>
     <string name="feed_platform_picker_title_jp">対応</string>
@@ -1577,4 +1613,53 @@
     <string name="tweaks_diagnostics_share_action">Share</string>
     <string name="tweaks_diagnostics_warning">Logs stay on this device and may contain app data. Nothing is uploaded automatically.</string>
     <string name="tweaks_diagnostics_share_error">Couldn\'t prepare the diagnostic logs</string>
+    <string name="releases_rate_limited">Releases rate limited</string>
+    <string name="releases_rate_limited_description">This platform is throttling release requests right now. Try again in a few minutes.</string>
+    <string name="releases_rate_limited_token_hint">This platform is throttling anonymous release requests. Add a token for this platform in Settings to use your own quota, or try again later.</string>
+    <string name="releases_auth_failed">Token rejected</string>
+    <string name="releases_auth_failed_description">This platform rejected the stored token. Check the token in Settings and make sure it has user read and project read scopes.</string>
+    <string name="releases_not_found">Repository not found</string>
+    <string name="releases_not_found_description">This platform could not find this repository or its releases. It may have been renamed or deleted.</string>
+    <string name="releases_rate_limited_retry">Try again in %1$d seconds.</string>
+    <string name="search_rate_limited">Search is being throttled by this platform right now. Try again in a few minutes.</string>
+    <string name="platform_section_other">Other</string>
+    <string name="mirror_auto_mode">Auto line selection</string>
+    <string name="mirror_auto_mode_sub">Measure real download speed, use the fastest line, switch when stalled. Off restores manual choice.</string>
+    <string name="mirror_speed_value">%1$s MB/s</string>
+    <string name="mirror_measure_speed">Measure download speed</string>
+    <string name="mirror_max_concurrent">Downloads at once</string>
+    <string name="mirror_max_concurrent_sub">%1$d at a time, tap to change</string>
+    <string name="mirror_fastest_chosen_speed">Switched to %1$s (%2$s MB/s).</string>
+    <string name="download_speed_eta">%1$s/s · %2$s left</string>
+    <string name="download_eta_calculating">calculating</string>
+    <string name="mirror_not_measured">Not measured yet</string>
+    <string name="mirror_unavailable">Unavailable</string>
+    <string name="mirror_auto_current">Auto currently uses %1$s. Tapping a line below turns auto off and uses that line.</string>
+    <string name="mirror_segment_threads">Segment threads</string>
+    <string name="mirror_segment_threads_auto">Auto (4 direct, 2 via mirror), tap to change</string>
+    <string name="mirror_segment_threads_sub">%1$d threads, tap to change</string>
+    <string name="mirror_race_mode">Race lines before download</string>
+    <string name="mirror_race_mode_sub">Small test download on each line first, then use the fastest</string>
+    <string name="external_import_batch_confirm_menu">Confirm clear matches</string>
+    <string name="external_import_batch_confirm_title">Confirm matches</string>
+    <string name="external_import_batch_confirm_body">Link %1$d apps whose top match is confident and clearly ahead? The rest stay for review.</string>
+    <string name="external_import_batch_confirm_action">Link %1$d</string>
+    <string name="external_import_blacklist_menu">Rejected matches</string>
+    <string name="external_import_blacklist_title">Rejected matches</string>
+    <string name="external_import_blacklist_empty">No rejected matches.</string>
+    <string name="external_import_blacklist_restore">Restore</string>
+    <string name="external_import_not_this_repo">Not this repo</string>
+    <string name="external_import_conflict_note">%1$s already linked to another app. Check before linking.</string>
+    <string name="external_import_cancel">Cancel</string>
+    <string name="details_wait_all_title">Wait for full details page</string>
+    <string name="details_wait_all_description">Show the details page only after releases, stats and README have all loaded</string>
+    <string name="dock_glass_title">Liquid glass dock</string>
+    <string name="dock_glass_description">Bottom dock style, applies immediately</string>
+    <string name="dock_glass_off">Original</string>
+    <string name="dock_glass_capsule">Floating capsule</string>
+    <string name="dock_glass_full_width">Full-width frosted</string>
+    <string name="dock_glass_slider">Liquid slider</string>
+    <string name="dock_glass_outline">Minimal outline</string>
+    <string name="dock_glass_transparency">Transparency</string>
+    <string name="dock_glass_blur">Blur</string>
 </resources>

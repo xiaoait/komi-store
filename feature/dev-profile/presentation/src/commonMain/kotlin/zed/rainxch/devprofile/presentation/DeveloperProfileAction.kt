@@ -35,6 +35,12 @@ sealed interface DeveloperProfileAction {
         val url: String,
     ) : DeveloperProfileAction
 
+    data class OnFollowListClick(
+        val followers: Boolean,
+    ) : DeveloperProfileAction
+
+    data object OnDismissFollowList : DeveloperProfileAction
+
     data class OnNavigateToUser(
         val username: String,
     ) : DeveloperProfileAction

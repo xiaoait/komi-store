@@ -7,6 +7,8 @@ import zed.rainxch.core.presentation.model.GithubRepoSummaryUi
 sealed interface FeedAction {
     data object OnRefresh : FeedAction
 
+    data object OnShuffle : FeedAction
+
     data object OnRetry : FeedAction
 
     data object OnLoadMore : FeedAction

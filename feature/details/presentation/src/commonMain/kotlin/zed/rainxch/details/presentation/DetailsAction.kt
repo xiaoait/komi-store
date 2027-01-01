@@ -138,6 +138,8 @@ sealed interface DetailsAction {
         val targetLanguageCode: String,
     ) : DetailsAction
 
+    data object ToggleDescriptionTranslation : DetailsAction
+
     data object ToggleAboutTranslation : DetailsAction
 
     data object ToggleWhatsNewTranslation : DetailsAction

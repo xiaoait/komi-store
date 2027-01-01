@@ -6,12 +6,15 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
+import zed.rainxch.core.presentation.components.inputs.KomiSwitch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.custom_forges_count
 import zed.rainxch.githubstore.core.presentation.res.custom_forges_entry_label
 import zed.rainxch.githubstore.core.presentation.res.remove_search_history_item
+import zed.rainxch.githubstore.core.presentation.res.tweaks_sources_include_store_apps_body
+import zed.rainxch.githubstore.core.presentation.res.tweaks_sources_include_store_apps_title
 import zed.rainxch.githubstore.core.presentation.res.tweaks_sources_add_a_host
 import zed.rainxch.githubstore.core.presentation.res.tweaks_sources_github_mirror_title
 import zed.rainxch.githubstore.core.presentation.res.tweaks_sources_mirror_default
@@ -44,13 +47,13 @@ fun SourcesSectionContent(
                 } else {
                     pluralStringResource(Res.plurals.custom_forges_count, hosts.size, hosts.size)
                 },
-            last = hosts.isEmpty(),
+            last = false,
             onClick = { onAction(TweaksAction.OnOpenCustomForgesDialog) },
         )
         hosts.forEachIndexed { index, host ->
             SettingsRow(
                 title = host,
-                last = index == hosts.lastIndex,
+                last = false,
                 trailing = {
                     KomiIconButton(
                         icon = Icons.Outlined.DeleteOutline,
@@ -61,6 +64,19 @@ fun SourcesSectionContent(
                 },
             )
         }
+        SettingsRow(
+            title = stringResource(Res.string.tweaks_sources_include_store_apps_title),
+            subtitle = stringResource(Res.string.tweaks_sources_include_store_apps_body),
+            last = true,
+            trailing = {
+                KomiSwitch(
+                    checked = state.includeStoreAppsInScan,
+                    onCheckedChange = {
+                        onAction(TweaksAction.OnIncludeStoreAppsInScanToggled(it))
+                    },
+                )
+            },
+        )
     }
 
     if (state.showCustomForgesDialog) {

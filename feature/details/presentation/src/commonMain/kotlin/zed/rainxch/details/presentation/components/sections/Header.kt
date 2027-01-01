@@ -24,7 +24,6 @@ import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.model.installation.InstallSource
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
 import zed.rainxch.core.domain.utils.AssetVariant
-import zed.rainxch.core.domain.utils.assetPlatformOf
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
@@ -41,6 +40,7 @@ import zed.rainxch.details.presentation.components.SmartInstallButton
 import zed.rainxch.details.presentation.components.VersionPicker
 import zed.rainxch.details.presentation.components.VersionTypePicker
 import zed.rainxch.details.presentation.model.DownloadStage
+import zed.rainxch.details.presentation.utils.descriptionChip
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.go_to_version
 import zed.rainxch.githubstore.core.presentation.res.newer_releases_no_build_for_device
@@ -78,6 +78,16 @@ fun LazyListScope.header(
                             ),
                         )
                     },
+                    descriptionTranslation = state.descriptionTranslation,
+                    descriptionChip =
+                        descriptionChip(
+                            originalDescription = state.originalDescription,
+                            translation = state.descriptionTranslation,
+                            deviceLanguageCode = state.deviceLanguageCode,
+                        ),
+                    onToggleDescriptionTranslation = {
+                        onAction(DetailsAction.ToggleDescriptionTranslation)
+                    },
                 )
             }
         }
@@ -99,8 +109,12 @@ fun LazyListScope.header(
     val releasesStatus: ReleasesStatus? =
         when {
             state.repository == null -> null
+            state.releasesRateLimited && state.releasesTokenHint -> ReleasesStatus.RATE_LIMITED_TOKEN_HINT
+            state.releasesRateLimited -> ReleasesStatus.RATE_LIMITED
+            state.releasesAuthFailed -> ReleasesStatus.AUTH_FAILED
+            state.releasesNotFound -> ReleasesStatus.NOT_FOUND
             state.releasesLoadFailed -> ReleasesStatus.FAILED
-            state.isRetryingReleases -> ReleasesStatus.RETRYING
+            state.isRetryingReleases || state.isLoadingReleases -> ReleasesStatus.RETRYING
             !state.isLoading && state.allReleases.isEmpty() -> ReleasesStatus.EMPTY
             else -> null
         }
@@ -109,6 +123,7 @@ fun LazyListScope.header(
         item {
             ReleasesStatusCard(
                 status = releasesStatus,
+                retryAfterSeconds = state.releasesRetryAfterSeconds,
                 onRetry = { onAction(DetailsAction.RetryReleases) },
                 modifier = Modifier.animateItem(),
             )
@@ -131,13 +146,14 @@ fun LazyListScope.header(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Every asset of the selected release, archives
+                    // included. Filtering to platform-recognized names
+                    // left Windows-only zip releases with an empty,
+                    // disabled picker and no way to reach the
+                    // show-all-platforms list.
                     val crossPlatformAssets =
                         remember(state.selectedRelease) {
-                            state.selectedRelease
-                                ?.assets
-                                ?.filter {
-                                    assetPlatformOf(it.name) != null
-                                }.orEmpty()
+                            state.selectedRelease?.assets.orEmpty()
                         }.toImmutableList()
 
                     val pinnedVariantLabel =

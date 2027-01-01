@@ -146,6 +146,12 @@ class MainViewModel(
         }
 
         viewModelScope.launch {
+            tweaksRepository.getDockGlass().collect { dockGlass ->
+                _state.update { it.copy(dockGlass = dockGlass) }
+            }
+        }
+
+        viewModelScope.launch {
             rateLimitRepository.rateLimitState.collect { rateLimitInfo ->
                 _state.update { currentState ->
                     currentState.copy(rateLimitInfo = rateLimitInfo)

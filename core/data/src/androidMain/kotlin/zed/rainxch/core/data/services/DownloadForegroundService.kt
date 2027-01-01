@@ -81,11 +81,11 @@ class DownloadForegroundService : Service() {
 
     companion object {
         private const val NO_PERCENT = -1
-        private const val EXTRA_NOTIFICATION_ID = "zed.rainxch.githubstore.extra.FGS_NOTIFICATION_ID"
-        private const val EXTRA_TITLE = "zed.rainxch.githubstore.extra.FGS_TITLE"
-        private const val EXTRA_TEXT = "zed.rainxch.githubstore.extra.FGS_TEXT"
-        private const val EXTRA_PERCENT = "zed.rainxch.githubstore.extra.FGS_PERCENT"
-        private const val EXTRA_CANCEL_PACKAGE = "zed.rainxch.githubstore.extra.FGS_CANCEL_PACKAGE"
+        private const val EXTRA_NOTIFICATION_ID = "com.wumian.komistore.extra.FGS_NOTIFICATION_ID"
+        private const val EXTRA_TITLE = "com.wumian.komistore.extra.FGS_TITLE"
+        private const val EXTRA_TEXT = "com.wumian.komistore.extra.FGS_TEXT"
+        private const val EXTRA_PERCENT = "com.wumian.komistore.extra.FGS_PERCENT"
+        private const val EXTRA_CANCEL_PACKAGE = "com.wumian.komistore.extra.FGS_CANCEL_PACKAGE"
 
         private val FOREGROUND_SERVICE_TYPE: Int =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

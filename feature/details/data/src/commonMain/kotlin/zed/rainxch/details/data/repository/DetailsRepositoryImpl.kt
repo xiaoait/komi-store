@@ -5,6 +5,10 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import zed.rainxch.core.data.cache.CacheManager
@@ -24,7 +28,10 @@ import zed.rainxch.core.data.mappers.toDomain
 import zed.rainxch.core.data.mappers.toSummary
 import zed.rainxch.core.data.network.BackendApiClient
 import zed.rainxch.core.data.network.BackendException
+import zed.rainxch.core.data.network.GitCodeClientRegistry
 import zed.rainxch.core.data.network.GitHubClientProvider
+import zed.rainxch.core.data.network.GitLabClientRegistry
+import zed.rainxch.core.data.network.GiteeClientRegistry
 import zed.rainxch.core.data.network.RateLimitedException
 import zed.rainxch.core.data.network.RefreshBudgetExhaustedException
 import zed.rainxch.core.data.network.RefreshCooldownException
@@ -41,6 +48,7 @@ import zed.rainxch.core.domain.model.error.RateLimitException
 import zed.rainxch.core.domain.model.error.RefreshError
 import zed.rainxch.core.domain.model.error.RefreshException
 import zed.rainxch.core.domain.utils.RepoIdCodec
+import zed.rainxch.core.domain.utils.RepositoryUrlParser
 import zed.rainxch.details.data.dto.AttestationsResponse
 import zed.rainxch.details.data.utils.ReadmeLocalizationHelper
 import zed.rainxch.details.data.utils.preprocessMarkdown
@@ -59,6 +67,9 @@ class DetailsRepositoryImpl(
     private val logger: KomiStoreLogger,
     private val cacheManager: CacheManager,
     private val forgejoClientRegistry: zed.rainxch.core.data.network.ForgejoClientRegistry,
+    private val gitlabClientRegistry: GitLabClientRegistry,
+    private val gitcodeClientRegistry: GitCodeClientRegistry,
+    private val giteeClientRegistry: GiteeClientRegistry,
     private val tokenStore: TokenStore,
 ) : DetailsRepository {
     private val httpClient: HttpClient get() = clientProvider.client
@@ -176,7 +187,25 @@ class DetailsRepositoryImpl(
         name: String,
         sourceHost: String?,
     ): GithubRepoSummary {
-        if (sourceHost != null) return getForgejoRepository(owner, name, sourceHost)
+        if (sourceHost != null) {
+            return when {
+                RepositoryUrlParser.isGitLabHost(sourceHost) -> {
+                    getGitlabRepository(owner, name, sourceHost)
+                }
+
+                RepositoryUrlParser.isGitCodeHost(sourceHost) -> {
+                    getGitcodeRepository(owner, name, sourceHost)
+                }
+
+                RepositoryUrlParser.isGiteeHost(sourceHost) -> {
+                    getGiteeRepository(owner, name, sourceHost)
+                }
+
+                else -> {
+                    getForgejoRepository(owner, name, sourceHost)
+                }
+            }
+        }
         val cacheKey = "details:repo:$owner/$name"
 
         cacheManager.get<GithubRepoSummary>(cacheKey)?.let { cached ->
@@ -194,6 +223,9 @@ class DetailsRepositoryImpl(
             },
             onFailure = { e ->
                 if (!shouldFallbackToGithubOrRethrow(e, isSignedIn())) {
+                    // The backend has no such repo (its search index can still list a
+                    // GitLab repo under a github.com URL). Try GitLab before giving up.
+                    tryGitlabRepository(owner, name)?.let { return it }
                     cacheManager.getStale<GithubRepoSummary>(cacheKey)?.let { stale ->
                         logger.debug("Backend 4xx for $owner/$name, serving stale cache")
                         return stale
@@ -219,6 +251,9 @@ class DetailsRepositoryImpl(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // GitHub has no such repo; it may be a GitLab repo the backend index
+            // mislabels as GitHub. One direct lookup settles it.
+            tryGitlabRepository(owner, name)?.let { return it }
             cacheManager.getStale<GithubRepoSummary>(cacheKey)?.let { stale ->
                 logger.debug("Network error, using stale cache for $owner/$name")
                 return stale
@@ -226,6 +261,21 @@ class DetailsRepositoryImpl(
             throw e
         }
     }
+
+    // Direct GitLab lookup by owner/name, used when the backend and GitHub both
+    // have no such repo. Returns null (instead of throwing) so the caller can
+    // fall through to the stale cache or the original error.
+    private suspend fun tryGitlabRepository(
+        owner: String,
+        name: String,
+    ): GithubRepoSummary? =
+        try {
+            getGitlabRepository(owner, name, RepositoryUrlParser.GITLAB_HOST)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
 
     override suspend fun refreshRepository(
         owner: String,
@@ -288,8 +338,25 @@ class DetailsRepositoryImpl(
         sourceHost: String?,
     ): GithubRelease? {
         if (sourceHost != null) {
-            return getForgejoAllReleases(owner, repo, sourceHost)
-                .firstOrNull { !it.isPrerelease }
+            val releases =
+                when {
+                    RepositoryUrlParser.isGitLabHost(sourceHost) -> {
+                        getGitlabAllReleases(owner, repo, sourceHost)
+                    }
+
+                    RepositoryUrlParser.isGitCodeHost(sourceHost) -> {
+                        getGitcodeAllReleases(owner, repo, sourceHost)
+                    }
+
+                    RepositoryUrlParser.isGiteeHost(sourceHost) -> {
+                        getGiteeAllReleases(owner, repo, sourceHost)
+                    }
+
+                    else -> {
+                        getForgejoAllReleases(owner, repo, sourceHost)
+                    }
+                }
+            return releases.firstOrNull { !it.isPrerelease }
         }
         val cacheKey = "details:latest_release:$owner/$repo"
 
@@ -355,7 +422,25 @@ class DetailsRepositoryImpl(
         allowStale: Boolean,
         preferDirectSource: Boolean,
     ): List<GithubRelease> {
-        if (sourceHost != null) return getForgejoAllReleases(owner, repo, sourceHost)
+        if (sourceHost != null) {
+            return when {
+                RepositoryUrlParser.isGitLabHost(sourceHost) -> {
+                    getGitlabAllReleases(owner, repo, sourceHost)
+                }
+
+                RepositoryUrlParser.isGitCodeHost(sourceHost) -> {
+                    getGitcodeAllReleases(owner, repo, sourceHost)
+                }
+
+                RepositoryUrlParser.isGiteeHost(sourceHost) -> {
+                    getGiteeAllReleases(owner, repo, sourceHost)
+                }
+
+                else -> {
+                    getForgejoAllReleases(owner, repo, sourceHost)
+                }
+            }
+        }
         val cacheKey = "details:releases:$owner/$repo"
 
         if (!bypassCache) {
@@ -383,40 +468,101 @@ class DetailsRepositoryImpl(
             if (direct.isNotEmpty()) return direct
         }
 
-        val backendResult = backendApiClient.getReleases(owner, repo)
-        backendResult.fold(
-            onSuccess = { releases ->
-                val result =
-                    releases
-                        .filter { it.draft != true }
-                        .map { release ->
-                            release
-                                .copy(
-                                    body = processReleaseBody(release.body, owner, repo, defaultBranch),
-                                ).toDomain()
-                        }.sortedByDescending { it.publishedAt }
-                if (result.isNotEmpty()) {
-                    cacheManager.put(cacheKey, result, RELEASES)
-                    return result
-                }
-                // The backend's copy can lag behind the host, so an empty answer is checked there unless the host was just read.
-                return if (triedDirect) result else readDirectWhenBackendEmpty(owner, repo, defaultBranch, cacheKey, allowStale)
-            },
-            onFailure = { e ->
-                if (!shouldFallbackToGithubOrRethrow(e, isSignedIn()) || triedDirect) {
-                    if (allowStale) {
-                        cacheManager.getStale<List<GithubRelease>>(cacheKey)?.let { stale ->
-                            logger.debug("Backend 4xx for releases $owner/$repo, serving stale cache")
-                            return stale
+        // Backend and direct race: on a direct connection the backend
+        // can eat its full timeout while GitHub answers, and the other
+        // way round when api.github.com is slow. First non-empty wins.
+        return coroutineScope {
+            val backendDeferred =
+                async {
+                    try {
+                        val releases = backendApiClient.getReleases(owner, repo).getOrThrow()
+                        val result =
+                            releases
+                                .filter { it.draft != true }
+                                .map { release ->
+                                    release
+                                        .copy(
+                                            body = processReleaseBody(release.body, owner, repo, defaultBranch),
+                                        ).toDomain()
+                                }.sortedByDescending { it.publishedAt }
+                        if (result.isNotEmpty()) {
+                            cacheManager.put(cacheKey, result, RELEASES)
                         }
+                        Result.success(result)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        Result.failure(t)
                     }
-                    throw e
                 }
-                logger.debug("Backend infra error for releases $owner/$repo (${e.message}), falling back to GitHub")
-            },
-        )
+            val directDeferred =
+                async {
+                    try {
+                        if (triedDirect) {
+                            Result.success(emptyList())
+                        } else {
+                            Result.success(
+                                readReleasesFromGitHub(owner, repo, defaultBranch, cacheKey, allowStale),
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
+                }
+            var backendOutcome: Result<List<GithubRelease>>? = null
+            var directOutcome: Result<List<GithubRelease>>? = null
+            while (backendOutcome == null || directOutcome == null) {
+                select<Unit> {
+                    if (backendOutcome == null) {
+                        backendDeferred.onAwait { backendOutcome = it }
+                    }
+                    if (directOutcome == null) {
+                        directDeferred.onAwait { directOutcome = it }
+                    }
+                }
+                val winner =
+                    listOfNotNull(backendOutcome, directOutcome)
+                        .firstOrNull { it.getOrNull()?.isNotEmpty() == true }
+                if (winner != null) {
+                    backendDeferred.cancel()
+                    directDeferred.cancel()
+                    return@coroutineScope winner.getOrThrow()
+                }
+            }
+            val backend = requireNotNull(backendOutcome)
+            val direct = requireNotNull(directOutcome)
+            when {
+                backend.isSuccess && direct.isSuccess -> {
+                    backend.getOrThrow()
+                }
 
-        return readReleasesFromGitHub(owner, repo, defaultBranch, cacheKey, allowStale)
+                backend.isSuccess -> {
+                    // Backend empty: only a rate limit fails this read.
+                    val directError = direct.exceptionOrNull()
+                    if (directError is RateLimitException) throw directError
+                    backend.getOrThrow()
+                }
+
+                direct.isSuccess -> {
+                    direct.getOrThrow()
+                }
+
+                else -> {
+                    val backendError = backend.exceptionOrNull()!!
+                    if (!shouldFallbackToGithubOrRethrow(backendError, isSignedIn())) {
+                        if (allowStale) {
+                            cacheManager.getStale<List<GithubRelease>>(cacheKey)?.let { stale ->
+                                return@coroutineScope stale
+                            }
+                        }
+                        throw backendError
+                    }
+                    throw direct.exceptionOrNull()!!
+                }
+            }
+        }
     }
 
     // Only a rate limit fails this read. Any other host failure, such as a blocked api.github.com, keeps the backend's empty answer.
@@ -515,6 +661,16 @@ class DetailsRepositoryImpl(
         defaultBranch: String,
         sourceHost: String?,
     ): Triple<String, String?, String>? {
+        // GitLab README fetching is not wired yet; returning null shows the
+        // detail page without a README instead of calling the Forgejo API
+        // against gitlab.com.
+        if (sourceHost != null && RepositoryUrlParser.isGitLabHost(sourceHost)) return null
+        // GitCode README endpoints require auth and no anonymous raw path is
+        // verified, so the detail page shows no README instead of guessing.
+        if (sourceHost != null && RepositoryUrlParser.isGitCodeHost(sourceHost)) return null
+        if (sourceHost != null && RepositoryUrlParser.isGiteeHost(sourceHost)) {
+            return getGiteeReadme(owner, repo, defaultBranch, sourceHost)
+        }
         if (sourceHost != null) return getForgejoReadme(owner, repo, defaultBranch, sourceHost)
 
         val cacheKey = "details:readme:v4:$owner/$repo"
@@ -633,7 +789,25 @@ class DetailsRepositoryImpl(
         repo: String,
         sourceHost: String?,
     ): RepoStats {
-        if (sourceHost != null) return getForgejoRepoStats(owner, repo, sourceHost)
+        if (sourceHost != null) {
+            return when {
+                RepositoryUrlParser.isGitLabHost(sourceHost) -> {
+                    getGitlabRepoStats(owner, repo, sourceHost)
+                }
+
+                RepositoryUrlParser.isGitCodeHost(sourceHost) -> {
+                    getGitcodeRepoStats(owner, repo, sourceHost)
+                }
+
+                RepositoryUrlParser.isGiteeHost(sourceHost) -> {
+                    getGiteeRepoStats(owner, repo, sourceHost)
+                }
+
+                else -> {
+                    getForgejoRepoStats(owner, repo, sourceHost)
+                }
+            }
+        }
 
         val cacheKey = "details:stats:v3:$owner/$repo"
 
@@ -801,7 +975,9 @@ class DetailsRepositoryImpl(
         cacheManager.get<List<GithubRelease>>(cacheKey)?.takeIf { it.isNotEmpty() }?.let { return it }
         val client = forgejoClientRegistry.clientFor(sourceHost)
         return try {
-            val releases = client.getReleases(owner, repo).getOrNull().orEmpty()
+            // Failure throws: an empty list must mean the repo really
+            // published nothing, not that the read failed.
+            val releases = client.getReleases(owner, repo).getOrThrow()
             val result =
                 releases
                     .filter { it.draft != true }
@@ -817,10 +993,365 @@ class DetailsRepositoryImpl(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            logger.warn("Forgejo: releases fetch failed for $sourceHost/$owner/$repo: ${e.message}")
             cacheManager.getStale<List<GithubRelease>>(cacheKey)?.let { return it }
             throw e
         }
     }
+
+    private suspend fun getGitlabRepository(
+        owner: String,
+        name: String,
+        sourceHost: String,
+    ): GithubRepoSummary {
+        val cacheKey = "details:repo:gitlab:$sourceHost:$owner/$name"
+        cacheManager.get<GithubRepoSummary>(cacheKey)?.let { return it }
+        val client = gitlabClientRegistry.clientFor(sourceHost)
+        return try {
+            val result =
+                client
+                    .getProject("$owner/$name")
+                    .getOrThrow()
+                    .toSummary(sourceHost)
+            cacheManager.put(cacheKey, result, REPO_DETAILS)
+            result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            cacheManager.getStale<GithubRepoSummary>(cacheKey)?.let { return it }
+            throw e
+        }
+    }
+
+    private suspend fun getGitlabAllReleases(
+        owner: String,
+        repo: String,
+        sourceHost: String,
+    ): List<GithubRelease> {
+        val cacheKey = "details:releases:gitlab:v1:$sourceHost:$owner/$repo"
+        cacheManager.get<List<GithubRelease>>(cacheKey)?.takeIf { it.isNotEmpty() }?.let { return it }
+        val client = gitlabClientRegistry.clientFor(sourceHost)
+        return try {
+            val releases = client.getReleases("$owner/$repo").getOrThrow()
+            val result =
+                releases
+                    .filter { it.draft != true }
+                    .map { network ->
+                        val processedBody =
+                            network.body?.let {
+                                processGitlabBody(it, sourceHost, owner, repo)
+                            }
+                        network.copy(body = processedBody).toDomain()
+                    }.sortedByDescending { it.publishedAt }
+            if (result.isNotEmpty()) cacheManager.put(cacheKey, result, RELEASES)
+            result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            cacheManager.getStale<List<GithubRelease>>(cacheKey)?.let { return it }
+            throw e
+        }
+    }
+
+    private suspend fun getGitlabRepoStats(
+        owner: String,
+        repo: String,
+        sourceHost: String,
+    ): RepoStats {
+        val cacheKey = "details:stats:gitlab:v1:$sourceHost:$owner/$repo"
+        cacheManager.get<RepoStats>(cacheKey)?.let { return it }
+        val client = gitlabClientRegistry.clientFor(sourceHost)
+        return try {
+            val info = client.getProject("$owner/$repo").getOrThrow()
+            val result =
+                RepoStats(
+                    stars = info.starCount,
+                    forks = info.forksCount,
+                    openIssues = info.openIssuesCount,
+                    license = null,
+                    totalDownloads = 0,
+                )
+            cacheManager.put(cacheKey, result, REPO_STATS)
+            result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            cacheManager.getStale<RepoStats>(cacheKey)?.let { return it }
+            throw e
+        }
+    }
+
+    private suspend fun getGitcodeRepository(
+        owner: String,
+        name: String,
+        sourceHost: String,
+    ): GithubRepoSummary {
+        val cacheKey = "details:repo:gitcode:$sourceHost:$owner/$name"
+        cacheManager.get<GithubRepoSummary>(cacheKey)?.let { return it }
+        val client =
+            gitcodeClientRegistry.clientFor(RepositoryUrlParser.GITCODE_HOST)
+        return try {
+            val summary =
+                client
+                    .getProject(owner, name)
+                    .getOrThrow()
+                    .toSummary(RepositoryUrlParser.GITCODE_HOST)
+            // Index rows have no owner avatar; one user lookup fills it and
+            // rides the repo cache below. Failure keeps the blank avatar,
+            // which renders as a letter avatar in the header. The lookup
+            // is capped short: GitHub detail returns from the backend
+            // cache at once and description translation starts right
+            // away, while this extra serial call delayed the whole
+            // AtomGit header and its translation behind an avatar.
+            val result =
+                if (summary.owner.avatarUrl.isBlank()) {
+                    val avatar =
+                        withTimeoutOrNull(600L) { client.getUserAvatarUrl(owner) }
+                            ?.getOrNull()
+                    if (avatar.isNullOrBlank()) {
+                        summary
+                    } else {
+                        summary.copy(owner = summary.owner.copy(avatarUrl = avatar))
+                    }
+                } else {
+                    summary
+                }
+            cacheManager.put(cacheKey, result, REPO_DETAILS)
+            result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.debug("GitCode: detail fetch failed for $owner/$name: ${e.message}")
+            cacheManager.getStale<GithubRepoSummary>(cacheKey)?.let { return it }
+            throw e
+        }
+    }
+
+    private suspend fun getGitcodeAllReleases(
+        owner: String,
+        repo: String,
+        sourceHost: String,
+    ): List<GithubRelease> {
+        val cacheKey = "details:releases:gitcode:v1:$sourceHost:$owner/$repo"
+        cacheManager.get<List<GithubRelease>>(cacheKey)?.takeIf { it.isNotEmpty() }?.let { return it }
+        val client =
+            gitcodeClientRegistry.clientFor(RepositoryUrlParser.GITCODE_HOST)
+        return try {
+            // Failure throws: an empty list must mean the repo really
+            // published nothing, not that the read failed.
+            val releases = client.getReleases(owner, repo).getOrThrow()
+            if (releases.isEmpty()) {
+                logger.debug("GitCode: no releases returned for $owner/$repo, empty result not cached")
+            }
+            val result =
+                releases
+                    .filter { it.draft != true }
+                    .map { network -> network.toDomain() }
+                    .sortedByDescending { it.publishedAt }
+            if (result.isNotEmpty()) cacheManager.put(cacheKey, result, RELEASES)
+            result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("GitCode: releases fetch failed for $owner/$repo: ${e.message}")
+            cacheManager.getStale<List<GithubRelease>>(cacheKey)?.let { return it }
+            throw e
+        }
+    }
+
+    private suspend fun getGitcodeRepoStats(
+        owner: String,
+        repo: String,
+        sourceHost: String,
+    ): RepoStats {
+        val cacheKey = "details:stats:gitcode:v1:$sourceHost:$owner/$repo"
+        cacheManager.get<RepoStats>(cacheKey)?.let { return it }
+        val client =
+            gitcodeClientRegistry.clientFor(RepositoryUrlParser.GITCODE_HOST)
+        return try {
+            val info = client.getProject(owner, repo).getOrThrow()
+            val result =
+                RepoStats(
+                    stars = info.starCount,
+                    forks = info.forksCount,
+                    // The search index carries no open issue or download
+                    // counts for GitCode; zero means unknown here, matching
+                    // the GitLab stats treatment.
+                    openIssues = 0,
+                    license = info.license?.key,
+                    totalDownloads = 0,
+                )
+            cacheManager.put(cacheKey, result, REPO_STATS)
+            result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.debug("GitCode: stats fetch failed for $owner/$repo: ${e.message}")
+            cacheManager.getStale<RepoStats>(cacheKey)?.let { return it }
+            throw e
+        }
+    }
+
+    private suspend fun getGiteeRepository(
+        owner: String,
+        name: String,
+        sourceHost: String,
+    ): GithubRepoSummary {
+        val cacheKey = "details:repo:gitee:$sourceHost:$owner/$name"
+        cacheManager.get<GithubRepoSummary>(cacheKey)?.let { return it }
+        val client =
+            giteeClientRegistry.clientFor(RepositoryUrlParser.GITEE_HOST)
+        return try {
+            val result =
+                client
+                    .getProject(owner, name)
+                    .getOrThrow()
+                    .toSummary(RepositoryUrlParser.GITEE_HOST)
+            cacheManager.put(cacheKey, result, REPO_DETAILS)
+            result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.debug("Gitee: detail fetch failed for $owner/$name: ${e.message}")
+            cacheManager.getStale<GithubRepoSummary>(cacheKey)?.let { return it }
+            throw e
+        }
+    }
+
+    private suspend fun getGiteeAllReleases(
+        owner: String,
+        repo: String,
+        sourceHost: String,
+    ): List<GithubRelease> {
+        val cacheKey = "details:releases:gitee:v1:$sourceHost:$owner/$repo"
+        cacheManager.get<List<GithubRelease>>(cacheKey)?.takeIf { it.isNotEmpty() }?.let { return it }
+        val client =
+            giteeClientRegistry.clientFor(RepositoryUrlParser.GITEE_HOST)
+        return try {
+            // Failure throws: an empty list must mean the repo really
+            // published nothing, not that the read failed.
+            val releases = client.getReleases(owner, repo).getOrThrow()
+            if (releases.isEmpty()) {
+                // Anonymous releases come back empty rather than as an
+                // error, so this also covers the no token case.
+                logger.debug("Gitee: no releases returned for $owner/$repo, empty result not cached")
+            }
+            val result =
+                releases
+                    .filter { it.draft != true }
+                    .map { network -> network.toDomain() }
+                    .sortedByDescending { it.publishedAt }
+            if (result.isNotEmpty()) cacheManager.put(cacheKey, result, RELEASES)
+            result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("Gitee: releases fetch failed for $owner/$repo: ${e.message}")
+            cacheManager.getStale<List<GithubRelease>>(cacheKey)?.let { return it }
+            throw e
+        }
+    }
+
+    private suspend fun getGiteeRepoStats(
+        owner: String,
+        repo: String,
+        sourceHost: String,
+    ): RepoStats {
+        val cacheKey = "details:stats:gitee:v1:$sourceHost:$owner/$repo"
+        cacheManager.get<RepoStats>(cacheKey)?.let { return it }
+        val client =
+            giteeClientRegistry.clientFor(RepositoryUrlParser.GITEE_HOST)
+        return try {
+            val info = client.getProject(owner, repo).getOrThrow()
+            val result =
+                RepoStats(
+                    stars = info.stargazersCount,
+                    forks = info.forksCount,
+                    openIssues = info.openIssuesCount,
+                    license = giteeLicenseName(info.license),
+                    // The detail payload carries no download count; zero
+                    // means unknown here, matching the GitLab treatment.
+                    totalDownloads = 0,
+                )
+            cacheManager.put(cacheKey, result, REPO_STATS)
+            result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.debug("Gitee: stats fetch failed for $owner/$repo: ${e.message}")
+            cacheManager.getStale<RepoStats>(cacheKey)?.let { return it }
+            throw e
+        }
+    }
+
+    // License arrives as a plain string on the detail payload, but the DTO
+    // keeps it as a raw element; accept the object spellings too so a shape
+    // change degrades to a name instead of no license at all.
+    private fun giteeLicenseName(license: kotlinx.serialization.json.JsonElement?): String? {
+        val element = license ?: return null
+        val primitive =
+            (element as? kotlinx.serialization.json.JsonPrimitive)
+                ?.takeIf { it.isString }
+                ?.content
+                ?.takeIf { it.isNotBlank() }
+        if (primitive != null) return primitive
+        val obj = element as? kotlinx.serialization.json.JsonObject ?: return null
+        return listOf("spdx_id", "key", "name")
+            .firstNotNullOfOrNull { key ->
+                (obj[key] as? kotlinx.serialization.json.JsonPrimitive)
+                    ?.takeIf { it.isString }
+                    ?.content
+                    ?.takeIf { it.isNotBlank() }
+            }
+    }
+
+    private suspend fun getGiteeReadme(
+        owner: String,
+        repo: String,
+        defaultBranch: String,
+        sourceHost: String,
+    ): Triple<String, String?, String>? {
+        val cacheKey = "details:readme:gitee:v1:$sourceHost:$owner/$repo"
+        cacheManager.get<CachedReadme>(cacheKey)?.let {
+            return Triple(it.content, it.languageCode, it.path)
+        }
+        val client =
+            giteeClientRegistry.clientFor(RepositoryUrlParser.GITEE_HOST)
+        val rawMarkdown =
+            try {
+                client.getReadme(owner, repo).getOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.debug("Gitee: readme fetch failed for $owner/$repo: ${e.message}")
+                null
+            } ?: run {
+                cacheManager.getStale<CachedReadme>(cacheKey)?.let {
+                    return Triple(it.content, it.languageCode, it.path)
+                }
+                return null
+            }
+        val path = "README.md"
+        val baseUrl = "https://$sourceHost/$owner/$repo/raw/$defaultBranch/"
+        val linkBaseUrl = "https://$sourceHost/$owner/$repo/blob/$defaultBranch/"
+        val processed = preprocessMarkdown(markdown = rawMarkdown, baseUrl = baseUrl, linkBaseUrl = linkBaseUrl)
+        val detected = readmeHelper.detectReadmeLanguage(processed)
+        cacheManager.put(
+            cacheKey,
+            CachedReadme(content = processed, languageCode = detected, path = path),
+            README,
+        )
+        return Triple(processed, detected, path)
+    }
+
+    // Release descriptions link uploads relatively (/uploads/<hash>/<file>);
+    // make them absolute so the rendered Markdown can load them.
+    private fun processGitlabBody(
+        body: String,
+        sourceHost: String,
+        owner: String,
+        repo: String,
+    ): String = body.replace("](/uploads/", "](https://$sourceHost/$owner/$repo/uploads/")
 
     private fun processForgejoBody(
         body: String,

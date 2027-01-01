@@ -16,9 +16,12 @@ data class DeveloperProfileState(
     val isLoading: Boolean = false,
     val isLoadingRepos: Boolean = false,
     val errorMessage: String? = null,
-    val currentFilter: RepoFilterType = RepoFilterType.WITH_RELEASES,
+    val currentFilter: RepoFilterType = RepoFilterType.ALL,
     val currentSort: RepoSortType = RepoSortType.UPDATED,
     val searchQuery: String = "",
     val contributions: ContributionCalendar? = null,
     val isLoadingContributions: Boolean = false,
+    val followListKind: Boolean? = null,
+    val followUsers: ImmutableList<zed.rainxch.devprofile.domain.model.FollowUser> = persistentListOf(),
+    val isLoadingFollowList: Boolean = false,
 )

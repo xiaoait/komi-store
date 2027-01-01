@@ -18,6 +18,7 @@ import okhttp3.Response
 import zed.rainxch.core.data.data_source.TokenStore
 import zed.rainxch.core.data.download.AssetSourceGoneException
 import zed.rainxch.core.data.download.ContentRange
+import zed.rainxch.core.data.download.DigestMismatchException
 import zed.rainxch.core.data.download.FinishedFileReuse
 import zed.rainxch.core.data.download.OrphanPolicy
 import zed.rainxch.core.data.download.OrphanVerdict
@@ -138,6 +139,7 @@ class DesktopDownloader(
         suggestedFileName: String?,
         bypassMirror: Boolean,
         identity: AssetIdentity?,
+        segmentUrls: List<String>,
     ): Flow<DownloadProgress> =
 
         flow {
@@ -200,6 +202,8 @@ class DesktopDownloader(
                         } catch (e: PartialAborted) {
                             throw e.cause ?: e
                         } catch (e: AssetSourceGoneException) {
+                            throw e
+                        } catch (e: DigestMismatchException) {
                             throw e
                         } catch (e: Exception) {
                             coroutineContext.ensureActive()
@@ -364,6 +368,18 @@ class DesktopDownloader(
                     throw kotlinx.io.IOException(
                         "Incomplete download: got $finalLength of $total bytes",
                     )
+                }
+
+                val expectedDigestValue = identity?.digest
+                if (expectedDigestValue != null) {
+                    val mismatch = digestVerifier.verify(partFile.absolutePath, expectedDigestValue)
+                    if (mismatch != null) {
+                        partFile.delete()
+                        metaFile.delete()
+                        throw DigestMismatchException(
+                            "Download: digest mismatch from this line ($mismatch)",
+                        )
+                    }
                 }
 
                 moveAtomic(partFile, destination)

@@ -7,6 +7,7 @@ interface TranslationRepository {
         text: String,
         targetLanguage: String,
         sourceLanguage: String = "auto",
+        skipSameLanguage: Boolean = false,
     ): TranslationResult
 
     fun getDeviceLanguageCode(): String

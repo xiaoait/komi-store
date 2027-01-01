@@ -7,5 +7,8 @@ enum class RepoMatchSource {
     MANUAL,
     FORGEJO_SEARCH,
     GITHUB_SEARCH,
+    GITLAB_SEARCH,
+    GITCODE_SEARCH,
+    GITEE_SEARCH,
     STARRED,
 }

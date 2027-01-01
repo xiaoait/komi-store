@@ -51,6 +51,7 @@ fun WizardList(
     onSearchQueryChange: (packageName: String, query: String) -> Unit,
     onSearchSubmit: (packageName: String) -> Unit,
     onAddManually: () -> Unit,
+    onBlacklist: (packageName: String, RepoSuggestionUi) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -95,6 +96,7 @@ fun WizardList(
                 searchError = if (isActive) searchError else null,
                 onToggleExpanded = { onToggleExpanded(card.packageName) },
                 onPick = { suggestion -> onPick(card.packageName, suggestion) },
+                onBlacklist = { suggestion -> onBlacklist(card.packageName, suggestion) },
                 onSkip = { onSkip(card.packageName) },
                 onLink = { onLink(card.packageName) },
                 onSearchQueryChange = { q -> onSearchQueryChange(card.packageName, q) },

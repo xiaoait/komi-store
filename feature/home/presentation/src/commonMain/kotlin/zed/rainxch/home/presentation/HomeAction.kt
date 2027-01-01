@@ -9,6 +9,8 @@ sealed interface HomeAction {
 
     data object OnRefresh : HomeAction
 
+    data object OnShuffle : HomeAction
+
     data object OnLoadMore : HomeAction
 
     data object OnSearchClick : HomeAction

@@ -93,6 +93,7 @@ fun KomiRepoCard(
     index: Int = 0,
     tilt: Boolean = false,
     releasedAt: String? = null,
+    sourceLabel: String? = null,
 ) {
     val colors = LocalPersonality.current.colors
     val tiltDeg =
@@ -143,6 +144,15 @@ fun KomiRepoCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
+                        if (sourceLabel != null) {
+                            Diamond(color = colors.onSurfaceVariant)
+                            KomiText(
+                                text = sourceLabel,
+                                role = KomiTextRole.Caption,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
                         if (!compact) {
                             Diamond(color = colors.onSurfaceVariant)
                             KomiText(
@@ -359,6 +369,7 @@ private fun CardIconTile(
                 if (hasImage) {
                     GitHubStoreImage(
                         imageModel = { imageUrl },
+                        fallbackLabel = monogram,
                         modifier =
                             Modifier
                                 .matchParentSize()
@@ -386,6 +397,7 @@ private fun CardIconTile(
                 if (hasImage) {
                     GitHubStoreImage(
                         imageModel = { imageUrl },
+                        fallbackLabel = monogram,
                         modifier = Modifier.matchParentSize(),
                     )
                 } else {

@@ -33,6 +33,7 @@ import zed.rainxch.core.data.mappers.toEntity
 import zed.rainxch.core.data.network.GitHubClientProvider
 import zed.rainxch.core.data.network.gitHubJson
 import zed.rainxch.core.domain.model.error.RateLimitException
+import zed.rainxch.core.domain.model.error.StarUpdateException
 import zed.rainxch.core.domain.model.system.Platform
 import zed.rainxch.core.domain.repository.StarredRepository
 import kotlin.coroutines.cancellation.CancellationException
@@ -76,25 +77,79 @@ class StarredRepositoryImpl(
                     } else {
                         httpClient.delete("/user/starred/$owner/$repo")
                     }
+                if (!response.status.isSuccess()) {
+                    // X-OAuth-Scopes tells what the sent token may do;
+                    // logging it (never the token) pinpoints scope faults.
+                    Logger.w {
+                        "Star update failed owner=$owner repo=$repo starred=$starred " +
+                            "status=${response.status.value} " +
+                            "scopes=${response.headers["X-OAuth-Scopes"]} " +
+                            "acceptedScopes=${response.headers["X-Accepted-OAuth-Scopes"]}"
+                    }
+                }
                 when {
                     response.status.isSuccess() -> {
                         Result.success(Unit)
                     }
 
                     response.status.value == 401 -> {
-                        Result.failure(Exception("Authentication required. Please sign in with GitHub."))
+                        Result.failure(StarUpdateException.AuthRequired())
+                    }
+
+                    response.status.value == 429 -> {
+                        Result.failure(StarUpdateException.RateLimited())
+                    }
+
+                    response.status.value == 403 -> {
+                        // GitHub uses 403 for both rate limits and tokens
+                        // without star permission; the body tells them apart.
+                        val body = runCatching { response.body<String>() }.getOrDefault("")
+                        if (body.contains("rate limit", ignoreCase = true)) {
+                            Result.failure(StarUpdateException.RateLimited())
+                        } else {
+                            Result.failure(StarUpdateException.PermissionDenied())
+                        }
+                    }
+
+                    response.status.value == 404 -> {
+                        // GitHub hides repos a token cannot access behind 404,
+                        // so this is not proof the repo does not exist. Probe
+                        // the repo with the same token to tell them apart.
+                        val body = runCatching { response.body<String>() }.getOrDefault("")
+                        Logger.w {
+                            "Star update 404 owner=$owner repo=$repo body=${body.take(200)}"
+                        }
+                        val probeStatus =
+                            runCatching {
+                                httpClient.get("/repos/$owner/$repo").status.value
+                            }.getOrNull()
+                        Logger.w {
+                            "Star 404 probe owner=$owner repo=$repo probeStatus=$probeStatus"
+                        }
+                        if (probeStatus != null && probeStatus in 200..299) {
+                            // Repo exists and token can read it, but starring
+                            // was refused: token lacks star permission.
+                            Result.failure(StarUpdateException.PermissionDenied())
+                        } else {
+                            Result.failure(StarUpdateException.NotFound())
+                        }
+                    }
+
+                    response.status.value >= 500 -> {
+                        Result.failure(StarUpdateException.Server(response.status.value))
                     }
 
                     else -> {
-                        Result.failure(Exception("Failed to update star: ${response.status.description}"))
+                        Result.failure(StarUpdateException.Server(response.status.value))
                     }
                 }
             } catch (e: RateLimitException) {
-                Result.failure(e)
+                Result.failure(StarUpdateException.RateLimited())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Result.failure(e)
+                Logger.w(e) { "Star update failed owner=$owner repo=$repo" }
+                Result.failure(StarUpdateException.Network())
             }
         }
 
@@ -236,6 +291,34 @@ class StarredRepositoryImpl(
                 }
 
                 val now = Clock.System.now().toEpochMilliseconds()
+                // Show the list before release checks finish: write basic
+                // rows first (keeping any known latest release), then enrich.
+                // Waiting for every check made the page spin ~10s.
+                val basicRepos =
+                    allRepos.map { repo ->
+                        val old = starredRepoDao.getStarredById(repo.id)
+                        zed.rainxch.core.domain.model.repository.StarredRepository(
+                            repoId = repo.id,
+                            repoName = repo.name,
+                            repoOwner = repo.owner.login,
+                            repoOwnerAvatarUrl = repo.owner.avatarUrl,
+                            repoDescription = repo.description,
+                            primaryLanguage = repo.language,
+                            repoUrl = repo.htmlUrl,
+                            stargazersCount = repo.stargazersCount,
+                            forksCount = repo.forksCount,
+                            openIssuesCount = repo.openIssuesCount,
+                            isInstalled = old?.isInstalled ?: false,
+                            installedPackageName = old?.installedPackageName,
+                            latestVersion = old?.latestVersion,
+                            latestReleaseUrl = old?.latestReleaseUrl,
+                            starredAt = repo.starredAt.toEpochMillisecondsOrNull(),
+                            addedAt = old?.addedAt ?: now,
+                            lastSyncedAt = old?.lastSyncedAt ?: now,
+                        )
+                    }
+                starredRepoDao.replaceAllStarred(basicRepos.map { it.toEntity() })
+
                 val starredRepos = mutableListOf<zed.rainxch.core.domain.model.repository.StarredRepository>()
 
                 coroutineScope {

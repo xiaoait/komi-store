@@ -7,4 +7,5 @@ data class GithubDeviceTokenSuccess(
     val scope: String? = null,
     val refreshToken: String? = null,
     val refreshTokenExpiresIn: Long? = null,
+    val loginMethod: String? = null,
 )

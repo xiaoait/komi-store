@@ -23,6 +23,9 @@ data class OrchestratedDownload(
     val progressPercent: Int?,
     val bytesDownloaded: Long = 0L,
     val totalBytes: Long? = null,
+    val speedBytesPerSecond: Long = 0L,
+    val etaSeconds: Long? = null,
+    val lineName: String? = null,
     val errorMessage: String? = null,
     val installOutcome: InstallOutcome? = null,
 )

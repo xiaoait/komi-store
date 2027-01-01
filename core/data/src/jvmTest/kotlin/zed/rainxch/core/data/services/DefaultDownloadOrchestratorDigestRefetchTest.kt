@@ -145,6 +145,7 @@ class DefaultDownloadOrchestratorDigestRefetchTest {
             suggestedFileName: String?,
             bypassMirror: Boolean,
             identity: AssetIdentity?,
+            segmentUrls: List<String>,
         ): Flow<DownloadProgress> {
             calls += Call(url, bypassMirror)
             return flowOf(

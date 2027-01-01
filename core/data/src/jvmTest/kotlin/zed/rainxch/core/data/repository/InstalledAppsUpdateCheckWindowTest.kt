@@ -18,7 +18,10 @@ import zed.rainxch.core.data.local.db.entities.InstalledAppEntity
 import zed.rainxch.core.data.network.BackendApiClient
 import zed.rainxch.core.data.network.DesktopDigestVerifier
 import zed.rainxch.core.data.network.ForgejoClientRegistry
+import zed.rainxch.core.data.network.GitCodeClientRegistry
 import zed.rainxch.core.data.network.GitHubClientProvider
+import zed.rainxch.core.data.network.GitLabClientRegistry
+import zed.rainxch.core.data.network.GiteeClientRegistry
 import zed.rainxch.core.domain.model.account.HostToken
 import zed.rainxch.core.domain.model.account.SessionSnapshot
 import zed.rainxch.core.domain.model.account.TokenValidation
@@ -209,6 +212,21 @@ class InstalledAppsUpdateCheckWindowTest {
                 ),
             forgejoClientRegistry =
                 ForgejoClientRegistry(
+                    proxyConfigFlow = MutableStateFlow(offlineProxy),
+                    hostTokenRepository = FakeHostTokenRepository(),
+                ),
+            gitlabClientRegistry =
+                GitLabClientRegistry(
+                    proxyConfigFlow = MutableStateFlow(offlineProxy),
+                    hostTokenRepository = FakeHostTokenRepository(),
+                ),
+            gitcodeClientRegistry =
+                GitCodeClientRegistry(
+                    proxyConfigFlow = MutableStateFlow(offlineProxy),
+                    hostTokenRepository = FakeHostTokenRepository(),
+                ),
+            giteeClientRegistry =
+                GiteeClientRegistry(
                     proxyConfigFlow = MutableStateFlow(offlineProxy),
                     hostTokenRepository = FakeHostTokenRepository(),
                 ),

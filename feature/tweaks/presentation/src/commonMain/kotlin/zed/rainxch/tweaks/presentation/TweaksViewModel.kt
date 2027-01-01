@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
@@ -33,6 +34,7 @@ import zed.rainxch.core.domain.model.settings.TranslationProvider
 import zed.rainxch.core.domain.network.ProxyTestOutcome
 import zed.rainxch.core.domain.network.ProxyTester
 import zed.rainxch.core.domain.repository.CacheRepository
+import zed.rainxch.core.domain.repository.DataMigrationRepository
 import zed.rainxch.core.domain.repository.ExternalInstallerRepository
 import zed.rainxch.core.domain.repository.ProxyRepository
 import zed.rainxch.core.domain.repository.SeenReposRepository
@@ -78,9 +80,11 @@ class TweaksViewModel(
     private val cacheRepository: CacheRepository,
     private val diagnosticSession: DiagnosticSessionController,
     private val shareManager: ShareManager,
+    private val dataMigrationRepository: DataMigrationRepository,
 ) : ViewModel() {
     private companion object {
         private const val BATTERY_OPT_PREF_READ_TIMEOUT_MS: Long = 1_000
+        private const val MIGRATE_RESTART_TOAST_MS: Long = 800
         private const val DIAGNOSTIC_BUNDLE_FILE_NAME = "komi-store-diagnostics.txt"
 
         private val IPV4_PATTERN =
@@ -116,7 +120,10 @@ class TweaksViewModel(
                     loadUpdateCheckEnabled()
                     loadIncludePreReleases()
                     loadHideSeenEnabled()
+                    loadIncludeStoreAppsInScan()
                     loadScrollbarEnabled()
+                    loadDetailsWaitAll()
+                    loadDockGlass()
                     loadContentWidth()
                     loadDisplayModeId()
                     loadTranslationSettings()
@@ -479,11 +486,39 @@ class TweaksViewModel(
         }
     }
 
+    private fun loadIncludeStoreAppsInScan() {
+        viewModelScope.launch {
+            tweaksRepository.getIncludeStoreAppsInScan().collect { enabled ->
+                _state.update {
+                    it.copy(includeStoreAppsInScan = enabled)
+                }
+            }
+        }
+    }
+
     private fun loadScrollbarEnabled() {
         viewModelScope.launch {
             tweaksRepository.getScrollbarEnabled().collect { enabled ->
                 _state.update {
                     it.copy(isScrollbarEnabled = enabled)
+                }
+            }
+        }
+    }
+
+    private fun loadDockGlass() {
+        viewModelScope.launch {
+            tweaksRepository.getDockGlass().collect { dockGlass ->
+                _state.update { it.copy(dockGlass = dockGlass) }
+            }
+        }
+    }
+
+    private fun loadDetailsWaitAll() {
+        viewModelScope.launch {
+            tweaksRepository.getDetailsWaitAll().collect { enabled ->
+                _state.update {
+                    it.copy(isDetailsWaitAllEnabled = enabled)
                 }
             }
         }
@@ -695,6 +730,40 @@ class TweaksViewModel(
             is TweaksAction.OnScrollbarToggled -> {
                 viewModelScope.launch {
                     tweaksRepository.setScrollbarEnabled(action.enabled)
+                }
+            }
+
+            is TweaksAction.OnDetailsWaitAllToggled -> {
+                viewModelScope.launch {
+                    tweaksRepository.setDetailsWaitAll(action.enabled)
+                }
+            }
+
+            is TweaksAction.OnDockGlassStyleSelected -> {
+                _state.update { it.copy(dockGlass = it.dockGlass.copy(style = action.style)) }
+                viewModelScope.launch {
+                    tweaksRepository.setDockGlassStyle(action.style)
+                }
+            }
+
+            is TweaksAction.OnDockGlassTransparencyChanged -> {
+                val percentChanged =
+                    (action.transparency * 100).toInt() != (_state.value.dockGlass.transparency * 100).toInt()
+                _state.update { it.copy(dockGlass = it.dockGlass.copy(transparency = action.transparency)) }
+                if (action.persist || percentChanged) {
+                    viewModelScope.launch {
+                        tweaksRepository.setDockGlassTransparency(action.transparency)
+                    }
+                }
+            }
+
+            is TweaksAction.OnDockGlassBlurChanged -> {
+                val percentChanged = (action.blur * 100).toInt() != (_state.value.dockGlass.blur * 100).toInt()
+                _state.update { it.copy(dockGlass = it.dockGlass.copy(blur = action.blur)) }
+                if (action.persist || percentChanged) {
+                    viewModelScope.launch {
+                        tweaksRepository.setDockGlassBlur(action.blur)
+                    }
                 }
             }
 
@@ -993,6 +1062,12 @@ class TweaksViewModel(
             is TweaksAction.OnHideSeenToggled -> {
                 viewModelScope.launch {
                     tweaksRepository.setHideSeenEnabled(action.enabled)
+                }
+            }
+
+            is TweaksAction.OnIncludeStoreAppsInScanToggled -> {
+                viewModelScope.launch {
+                    tweaksRepository.setIncludeStoreAppsInScan(action.enabled)
                 }
             }
 
@@ -1663,6 +1738,27 @@ class TweaksViewModel(
 
             TweaksAction.OnShareDiagnosticLogs -> {
                 viewModelScope.launch { shareDiagnostics() }
+            }
+
+            is TweaksAction.OnMigrateExportTarget -> {
+                viewModelScope.launch {
+                    dataMigrationRepository
+                        .exportTo(action.document)
+                        .onSuccess { _events.send(TweaksEvent.OnMigrateExportDone) }
+                        .onFailure { _events.send(TweaksEvent.OnMigrateFailed) }
+                }
+            }
+
+            is TweaksAction.OnMigrateImportSource -> {
+                viewModelScope.launch {
+                    // Import restarts the process on success; the toast goes
+                    // out first so the restart does not look like a crash.
+                    _events.send(TweaksEvent.OnMigrateImportRestarting)
+                    delay(MIGRATE_RESTART_TOAST_MS)
+                    dataMigrationRepository
+                        .importFrom(action.document)
+                        .onFailure { _events.send(TweaksEvent.OnMigrateFailed) }
+                }
             }
         }
     }

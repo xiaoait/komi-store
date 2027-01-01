@@ -8,5 +8,6 @@ sealed interface SearchEvent {
     data class NavigateToRepo(
         val owner: String,
         val repo: String,
+        val sourceHost: String? = null,
     ) : SearchEvent
 }

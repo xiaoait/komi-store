@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withPermit
 import zed.rainxch.core.data.dto.ExternalMatchRequest
@@ -24,14 +25,22 @@ import zed.rainxch.core.data.local.db.dao.InstalledAppDao
 import zed.rainxch.core.data.local.db.dao.SigningFingerprintDao
 import zed.rainxch.core.data.local.db.entities.ExternalLinkEntity
 import zed.rainxch.core.data.local.db.entities.SigningFingerprintEntity
+import zed.rainxch.core.data.mappers.hasGitCodeOwnerRepoPath
+import zed.rainxch.core.data.mappers.isGitCodeCodeRepo
+import zed.rainxch.core.data.mappers.isGitCodeMirror
 import zed.rainxch.core.data.mappers.toRepoMatchResults
 import zed.rainxch.core.data.mappers.toRequestItem
+import zed.rainxch.core.data.mappers.toSummary
 import zed.rainxch.core.data.network.BackendApiClient
 import zed.rainxch.core.data.network.ExternalMatchApi
 import zed.rainxch.core.data.network.ForgejoClientRegistry
+import zed.rainxch.core.data.network.GitCodeClientRegistry
 import zed.rainxch.core.data.network.GitHubClientProvider
+import zed.rainxch.core.data.network.GitLabClientRegistry
+import zed.rainxch.core.data.network.GiteeClientRegistry
 import zed.rainxch.core.data.network.executeRequest
 import zed.rainxch.core.data.secure.safeGet
+import zed.rainxch.core.data.secure.safeGetFlow
 import zed.rainxch.core.data.secure.safePut
 import zed.rainxch.core.domain.repository.ExternalImportRepository
 import zed.rainxch.core.domain.repository.StarredRepository
@@ -46,6 +55,7 @@ import zed.rainxch.core.domain.system.RepoMatchScoring
 import zed.rainxch.core.domain.system.RepoMatchSource
 import zed.rainxch.core.domain.system.RepoMatchSuggestion
 import zed.rainxch.core.domain.system.ScanResult
+import zed.rainxch.core.domain.utils.RepositoryUrlParser
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 
@@ -59,6 +69,9 @@ class ExternalImportRepositoryImpl(
     private val externalMatchApi: ExternalMatchApi,
     private val backendClient: BackendApiClient,
     private val forgejoClientRegistry: ForgejoClientRegistry,
+    private val gitlabClientRegistry: GitLabClientRegistry,
+    private val gitcodeClientRegistry: GitCodeClientRegistry,
+    private val giteeClientRegistry: GiteeClientRegistry,
     private val githubClientProvider: GitHubClientProvider,
     private val tweaksRepository: TweaksRepository,
     private val starredRepository: StarredRepository,
@@ -93,10 +106,17 @@ class ExternalImportRepositoryImpl(
         }
     }
 
-    override suspend fun runFullScan(includeUnverified: Boolean): ScanResult {
+    override suspend fun runFullScan(
+        includeUnverified: Boolean,
+        onProgress: (checked: Int, total: Int) -> Unit,
+    ): ScanResult {
         val started = nowMillis()
         val granted = scanner.isPermissionGranted()
-        val rawCandidates = scanner.snapshot()
+        val includeStoreApps =
+            runCatching { tweaksRepository.getIncludeStoreAppsInScanValue() }
+                .getOrDefault(false)
+        Logger.d { "Scan: full scan includeStoreApps=$includeStoreApps" }
+        val rawCandidates = scanner.snapshot(includeStoreApps, onProgress)
         // Apps already tracked by the store are not link candidates — offering them
         // would let the user re-link an already-managed app and create a conflicting
         // entry (GH#729). prunePendingReviewNotIn below also clears any stale rows.
@@ -202,6 +222,7 @@ class ExternalImportRepositoryImpl(
 
     override suspend fun resolveMatches(candidates: List<ExternalAppCandidate>): List<RepoMatchResult> {
         if (candidates.isEmpty()) return emptyList()
+        val blacklist = readBlacklist().toSet()
 
         val fingerprintHits = mutableMapOf<String, RepoMatchSuggestion>()
         candidates.forEach { candidate ->
@@ -219,24 +240,47 @@ class ExternalImportRepositoryImpl(
                 )
         }
 
+        // Batches run a few at a time instead of one after another: with a
+        // thousand candidates the serial loop was forty round trips deep,
+        // which on a direct connection read as association hanging. A
+        // failed batch retries once; a second failure leaves those
+        // candidates with no backend suggestion (never a cached empty
+        // result) and the search fallbacks below still cover them.
         val backendResults = mutableMapOf<String, MutableList<RepoMatchSuggestion>>()
-        for (batch in candidates.chunked(MATCH_BATCH_SIZE)) {
-            val request =
-                ExternalMatchRequest(
-                    platform = "android",
-                    candidates = batch.map { it.toRequestItem() },
-                )
-            externalMatchApi
-                .match(request)
-                .onSuccess { response ->
-                    response.toRepoMatchResults().forEach { result ->
-                        backendResults
-                            .getOrPut(result.packageName) { mutableListOf() }
-                            .addAll(result.suggestions)
-                    }
-                }.onFailure { error ->
-                    Logger.w(error) { "external-match batch failed; continuing" }
-                }
+        val batchSemaphore = kotlinx.coroutines.sync.Semaphore(MATCH_BATCH_CONCURRENCY)
+        val batchResponses =
+            kotlinx.coroutines.coroutineScope {
+                candidates
+                    .chunked(MATCH_BATCH_SIZE)
+                    .map { batch ->
+                        async {
+                            batchSemaphore.withPermit {
+                                val request =
+                                    ExternalMatchRequest(
+                                        platform = "android",
+                                        candidates = batch.map { it.toRequestItem() },
+                                    )
+                                var result = externalMatchApi.match(request)
+                                if (result.isFailure) {
+                                    Logger.w(result.exceptionOrNull()) {
+                                        "external-match batch failed; retrying once"
+                                    }
+                                    result = externalMatchApi.match(request)
+                                }
+                                result
+                                    .onFailure { error ->
+                                        Logger.w(error) { "external-match batch failed twice; continuing" }
+                                    }.getOrNull()
+                            }
+                        }
+                    }.awaitAll()
+            }
+        batchResponses.filterNotNull().forEach { response ->
+            response.toRepoMatchResults().forEach { result ->
+                backendResults
+                    .getOrPut(result.packageName) { mutableListOf() }
+                    .addAll(result.suggestions)
+            }
         }
 
         val forgejoHits = mutableMapOf<String, MutableList<RepoMatchSuggestion>>()
@@ -344,6 +388,182 @@ class ExternalImportRepositoryImpl(
             }
         }
 
+        val gitlabHits = mutableMapOf<String, MutableList<RepoMatchSuggestion>>()
+        val gitlabEligible =
+            candidates
+                .asSequence()
+                .filter { bestConfidence(it) < FORGEJO_SEARCH_SKIP_THRESHOLD }
+                .mapNotNull { candidate ->
+                    val query = candidate.appLabel.trim().takeIf { it.isNotEmpty() }
+                    if (query == null) null else candidate to query
+                }.take(GITLAB_SEARCH_CANDIDATE_BUDGET)
+                .toList()
+        if (gitlabEligible.isNotEmpty()) {
+            val sem = kotlinx.coroutines.sync.Semaphore(GITLAB_SEARCH_CONCURRENCY)
+            kotlinx.coroutines.coroutineScope {
+                val deferred =
+                    gitlabEligible.map { (candidate, query) ->
+                        async {
+                            sem.withPermit {
+                                val hits =
+                                    kotlinx.coroutines
+                                        .withTimeoutOrNull(GITLAB_SEARCH_PER_CALL_TIMEOUT_MS) {
+                                            kotlinx.coroutines.coroutineScope {
+                                                val searchDeferred =
+                                                    async { searchGitlabForSuggestions(query) }
+                                                val directDeferred =
+                                                    async { lookupGitlabProjectDirect(candidate) }
+                                                val searchHits = searchDeferred.await()
+                                                val directHit = directDeferred.await()
+                                                if (directHit == null) {
+                                                    searchHits
+                                                } else if (searchHits.any { hit ->
+                                                        RepoMatchScoring.normalizeOwner(hit.owner) ==
+                                                            RepoMatchScoring.normalizeOwner(directHit.owner) &&
+                                                            RepoMatchScoring.normalizeName(hit.repo) ==
+                                                            RepoMatchScoring.normalizeName(directHit.repo)
+                                                    }
+                                                ) {
+                                                    searchHits
+                                                } else {
+                                                    searchHits + directHit
+                                                }
+                                            }
+                                        }.orEmpty()
+                                candidate.packageName to hits
+                            }
+                        }
+                    }
+                deferred.awaitAll().forEach { (packageName, hits) ->
+                    if (hits.isNotEmpty()) {
+                        gitlabHits.getOrPut(packageName) { mutableListOf() }.addAll(hits)
+                    }
+                }
+            }
+        }
+
+        // GitCode search is anonymous and relevance ranked, unlike GitLab
+        // substring listing, but mirrors flood it; mirror and model rows are
+        // dropped inside searchGitcodeForSuggestions before suggestions form.
+        val gitcodeHits = mutableMapOf<String, MutableList<RepoMatchSuggestion>>()
+        val gitcodeEligible =
+            candidates
+                .asSequence()
+                .filter { bestConfidence(it) < FORGEJO_SEARCH_SKIP_THRESHOLD }
+                .mapNotNull { candidate ->
+                    val query = candidate.appLabel.trim().takeIf { it.isNotEmpty() }
+                    if (query == null) null else candidate to query
+                }.take(GITCODE_SEARCH_CANDIDATE_BUDGET)
+                .toList()
+        if (gitcodeEligible.isNotEmpty()) {
+            val sem = kotlinx.coroutines.sync.Semaphore(GITCODE_SEARCH_CONCURRENCY)
+            kotlinx.coroutines.coroutineScope {
+                val deferred =
+                    gitcodeEligible.map { (candidate, query) ->
+                        async {
+                            sem.withPermit {
+                                val hits =
+                                    kotlinx.coroutines
+                                        .withTimeoutOrNull(GITCODE_SEARCH_PER_CALL_TIMEOUT_MS) {
+                                            kotlinx.coroutines.coroutineScope {
+                                                val searchDeferred =
+                                                    async { searchGitcodeForSuggestions(query) }
+                                                val directDeferred =
+                                                    async { lookupGitcodeProjectDirect(candidate) }
+                                                val searchHits = searchDeferred.await()
+                                                val directHit = directDeferred.await()
+                                                if (directHit == null) {
+                                                    searchHits
+                                                } else if (searchHits.any { hit ->
+                                                        RepoMatchScoring.normalizeOwner(hit.owner) ==
+                                                            RepoMatchScoring.normalizeOwner(directHit.owner) &&
+                                                            RepoMatchScoring.normalizeName(hit.repo) ==
+                                                            RepoMatchScoring.normalizeName(directHit.repo)
+                                                    }
+                                                ) {
+                                                    searchHits
+                                                } else {
+                                                    searchHits + directHit
+                                                }
+                                            }
+                                        }.orEmpty()
+                                candidate.packageName to hits
+                            }
+                        }
+                    }
+                deferred.awaitAll().forEach { (packageName, hits) ->
+                    if (hits.isNotEmpty()) {
+                        gitcodeHits.getOrPut(packageName) { mutableListOf() }.addAll(hits)
+                    }
+                }
+            }
+        }
+
+        // Gitee search is anonymous and relevance ranked, but its releases
+        // stay hidden without a token, so auto matching skips the source
+        // entirely until one is stored; unverifiable suggestions would be
+        // dropped by release verification anyway.
+        val giteeHits = mutableMapOf<String, MutableList<RepoMatchSuggestion>>()
+        val giteeEligible =
+            candidates
+                .asSequence()
+                .filter { bestConfidence(it) < FORGEJO_SEARCH_SKIP_THRESHOLD }
+                .mapNotNull { candidate ->
+                    val query = candidate.appLabel.trim().takeIf { it.isNotEmpty() }
+                    if (query == null) null else candidate to query
+                }.take(GITEE_SEARCH_CANDIDATE_BUDGET)
+                .toList()
+        if (giteeEligible.isNotEmpty() &&
+            !giteeClientRegistry.clientFor(RepositoryUrlParser.GITEE_HOST).hasToken()
+        ) {
+            Logger.d {
+                "Gitee: auto match skipped for ${giteeEligible.size} candidates, " +
+                    "no token stored and releases are hidden anonymously"
+            }
+        } else if (giteeEligible.isNotEmpty()) {
+            val sem = kotlinx.coroutines.sync.Semaphore(GITEE_SEARCH_CONCURRENCY)
+            kotlinx.coroutines.coroutineScope {
+                val deferred =
+                    giteeEligible.map { (candidate, query) ->
+                        async {
+                            sem.withPermit {
+                                val hits =
+                                    kotlinx.coroutines
+                                        .withTimeoutOrNull(GITEE_SEARCH_PER_CALL_TIMEOUT_MS) {
+                                            kotlinx.coroutines.coroutineScope {
+                                                val searchDeferred =
+                                                    async { searchGiteeForSuggestions(query) }
+                                                val directDeferred =
+                                                    async { lookupGiteeProjectDirect(candidate) }
+                                                val searchHits = searchDeferred.await()
+                                                val directHit = directDeferred.await()
+                                                if (directHit == null) {
+                                                    searchHits
+                                                } else if (searchHits.any { hit ->
+                                                        RepoMatchScoring.normalizeOwner(hit.owner) ==
+                                                            RepoMatchScoring.normalizeOwner(directHit.owner) &&
+                                                            RepoMatchScoring.normalizeName(hit.repo) ==
+                                                            RepoMatchScoring.normalizeName(directHit.repo)
+                                                    }
+                                                ) {
+                                                    searchHits
+                                                } else {
+                                                    searchHits + directHit
+                                                }
+                                            }
+                                        }.orEmpty()
+                                candidate.packageName to hits
+                            }
+                        }
+                    }
+                deferred.awaitAll().forEach { (packageName, hits) ->
+                    if (hits.isNotEmpty()) {
+                        giteeHits.getOrPut(packageName) { mutableListOf() }.addAll(hits)
+                    }
+                }
+            }
+        }
+
         val starredEligible =
             candidates
                 .filter { bestConfidence(it) < FORGEJO_SEARCH_SKIP_THRESHOLD }
@@ -379,6 +599,15 @@ class ExternalImportRepositoryImpl(
                 githubHits[candidate.packageName]?.let {
                     suggestions += boostSearchSuggestions(candidate, it)
                 }
+                gitlabHits[candidate.packageName]?.let {
+                    suggestions += boostSearchSuggestions(candidate, it)
+                }
+                gitcodeHits[candidate.packageName]?.let {
+                    suggestions += boostSearchSuggestions(candidate, it)
+                }
+                giteeHits[candidate.packageName]?.let {
+                    suggestions += boostSearchSuggestions(candidate, it)
+                }
                 if (candidate.packageName in starredEligible) {
                     suggestions += starredMatches(candidate, starred)
                 }
@@ -386,25 +615,64 @@ class ExternalImportRepositoryImpl(
                 // same repo is surfaced by more than one source (e.g. backend + starred).
                 val deduped =
                     suggestions
+                        .filterNot { blacklistKey(candidate.packageName, it) in blacklist }
                         .sortedByDescending { it.confidence }
                         .distinctBy { suggestionKey(it) }
 
                 RepoMatchResult(packageName = candidate.packageName, suggestions = deduped)
             }
 
-        return dropSuggestionsWithoutReleases(rawResults)
+        return verifyAndRescore(rawResults, candidates.associateBy { it.packageName }, fingerprintHits)
     }
+
+    private fun hasPackageOrNameSignal(
+        candidate: ExternalAppCandidate,
+        suggestion: RepoMatchSuggestion,
+    ): Boolean =
+        RepoMatchScoring.hasNameSignal(
+            appLabel = candidate.appLabel,
+            packageName = candidate.packageName,
+            repoOwner = suggestion.owner,
+            repoName = suggestion.repo,
+        )
 
     private fun suggestionKey(suggestion: RepoMatchSuggestion): String =
         "${suggestion.sourceHost ?: "github"}|${suggestion.owner}/${suggestion.repo}"
 
-    private suspend fun dropSuggestionsWithoutReleases(results: List<RepoMatchResult>): List<RepoMatchResult> {
-        val unique =
-            results
-                .flatMap { it.suggestions }
-                .filterNot { it.source in RELEASE_VERIFY_SKIP_SOURCES }
-                .associateBy { suggestionKey(it) }
-                .values
+    // Release verification doubles as version cross validation: the same
+    // fetch that proves an installable APK exists yields the latest stable
+    // tag, which is scored against the installed version, and a signing
+    // fingerprint already known for the repo adds its signal. Suggestions
+    // are re-sorted after rescoring; the auto link threshold is untouched
+    // because search confidence stays capped below it.
+    private suspend fun verifyAndRescore(
+        results: List<RepoMatchResult>,
+        candidatesByPackage: Map<String, ExternalAppCandidate>,
+        fingerprintHits: Map<String, RepoMatchSuggestion>,
+    ): List<RepoMatchResult> {
+        // Side effect cap: verification is the only network step here and it
+        // reuses the release fetch for the version signal, so no extra
+        // request is added. Only the top suggestions per candidate that
+        // already carry a package or name signal (or high confidence) are
+        // verified; the rest stay listed unverified instead of spending a
+        // request each.
+        val eligible =
+            results.flatMap { result ->
+                val candidate = candidatesByPackage[result.packageName]
+                result.suggestions
+                    .filterNot { it.source in RELEASE_VERIFY_SKIP_SOURCES }
+                    .sortedByDescending { it.confidence }
+                    .take(RELEASE_VERIFY_PER_CANDIDATE)
+                    .filter { suggestion ->
+                        suggestion.confidence >= RELEASE_VERIFY_MIN_CONFIDENCE ||
+                            (candidate != null && hasPackageOrNameSignal(candidate, suggestion))
+                    }
+            }
+        val unique = eligible.associateBy { suggestionKey(it) }.values
+        Logger.d {
+            "Scan: release verify ${unique.size} of " +
+                "${results.sumOf { it.suggestions.size }} suggestions"
+        }
         if (unique.size > RELEASE_VERIFY_BUDGET) {
             Logger.d { "release verify budget hit: ${unique.size} repos, capping at $RELEASE_VERIFY_BUDGET" }
         }
@@ -418,17 +686,23 @@ class ExternalImportRepositoryImpl(
                     .map { suggestion ->
                         async {
                             sem.withPermit {
-                                val ok =
+                                val verdict =
                                     kotlinx.coroutines.withTimeoutOrNull(RELEASE_VERIFY_TIMEOUT_MS) {
                                         runCatching {
-                                            hasInstallableRelease(
+                                            fetchReleaseVerdict(
                                                 suggestion.sourceHost,
                                                 suggestion.owner,
                                                 suggestion.repo,
                                             )
-                                        }.getOrElse { if (it is CancellationException) throw it else true }
-                                    } ?: true
-                                suggestionKey(suggestion) to ok
+                                        }.getOrElse {
+                                            if (it is CancellationException) {
+                                                throw it
+                                            } else {
+                                                ReleaseVerdictHolder(installable = true, latestTag = null)
+                                            }
+                                        }
+                                    } ?: ReleaseVerdictHolder(installable = true, latestTag = null)
+                                suggestionKey(suggestion) to verdict
                             }
                         }
                     }.awaitAll()
@@ -436,35 +710,112 @@ class ExternalImportRepositoryImpl(
             }
 
         return results.map { result ->
-            result.copy(
-                suggestions = result.suggestions.filter { verdicts[suggestionKey(it)] != false },
-            )
+            val candidate = candidatesByPackage[result.packageName]
+            val fingerprintHit = fingerprintHits[result.packageName]
+            val rescored =
+                result.suggestions
+                    .filter { verdicts[suggestionKey(it)]?.installable != false }
+                    .map { suggestion ->
+                        if (candidate == null || suggestion.source in RELEASE_VERIFY_SKIP_SOURCES) {
+                            suggestion
+                        } else {
+                            val latestTag = verdicts[suggestionKey(suggestion)]?.latestTag
+                            val signatureMatches =
+                                fingerprintHit != null &&
+                                    RepoMatchScoring.normalizeOwner(fingerprintHit.owner) ==
+                                    RepoMatchScoring.normalizeOwner(suggestion.owner) &&
+                                    RepoMatchScoring.normalizeName(fingerprintHit.repo) ==
+                                    RepoMatchScoring.normalizeName(suggestion.repo)
+                            val versionScore =
+                                RepoMatchScoring.versionSignal(candidate.versionName, latestTag)
+                            val signatureScore = if (signatureMatches) SIGNATURE_SUGGESTION_BOOST else 0.0
+                            val assetScore =
+                                RepoMatchScoring
+                                    .scoreSearchSuggestion(
+                                        baseConfidence = 0.0,
+                                        packageName = candidate.packageName,
+                                        appLabel = candidate.appLabel,
+                                        installedVersionName = candidate.versionName,
+                                        repoOwner = suggestion.owner,
+                                        repoName = suggestion.repo,
+                                        assetNames =
+                                            verdicts[suggestionKey(suggestion)]?.assetNames.orEmpty(),
+                                    ).assetScore
+                            if (versionScore == 0.0 && signatureScore == 0.0 && assetScore == 0.0) {
+                                suggestion
+                            } else {
+                                val confidence =
+                                    (suggestion.confidence + versionScore + signatureScore + assetScore)
+                                        .coerceIn(0.05, SEARCH_BOOST_MAX_CONFIDENCE)
+                                Logger.d {
+                                    "MatchScore: ${candidate.packageName} -> " +
+                                        "${suggestion.sourceHost ?: "github"}/${suggestion.owner}" +
+                                        "/${suggestion.repo} installed=${candidate.versionName} " +
+                                        "latestTag=$latestTag version=$versionScore " +
+                                        "signature=$signatureScore asset=$assetScore final=$confidence"
+                                }
+                                suggestion.copy(confidence = confidence)
+                            }
+                        }
+                    }.sortedByDescending { it.confidence }
+            result.copy(suggestions = rescored)
         }
     }
 
-    private suspend fun hasInstallableRelease(
+    private suspend fun fetchReleaseVerdict(
         host: String?,
         owner: String,
         repo: String,
-    ): Boolean {
+    ): ReleaseVerdictHolder {
         val releases =
-            if (host == null) {
-                backendClient.getReleases(owner, repo, perPage = RELEASE_VERIFY_PAGE_SIZE)
-            } else {
-                val client = forgejoClientRegistry.clientFor(host)
-                client.getReleases(owner, repo, perPage = RELEASE_VERIFY_PAGE_SIZE)
+            when {
+                host == null -> {
+                    backendClient.getReleases(owner, repo, perPage = RELEASE_VERIFY_PAGE_SIZE)
+                }
+
+                RepositoryUrlParser.isGitLabHost(host) -> {
+                    val client = gitlabClientRegistry.clientFor(host)
+                    client.getReleases("$owner/$repo", perPage = RELEASE_VERIFY_PAGE_SIZE)
+                }
+
+                RepositoryUrlParser.isGitCodeHost(host) -> {
+                    val client =
+                        gitcodeClientRegistry.clientFor(RepositoryUrlParser.GITCODE_HOST)
+                    client.getReleases(owner, repo, perPage = RELEASE_VERIFY_PAGE_SIZE)
+                }
+
+                RepositoryUrlParser.isGiteeHost(host) -> {
+                    val client =
+                        giteeClientRegistry.clientFor(RepositoryUrlParser.GITEE_HOST)
+                    client.getReleases(owner, repo, perPage = RELEASE_VERIFY_PAGE_SIZE)
+                }
+
+                else -> {
+                    val client = forgejoClientRegistry.clientFor(host)
+                    client.getReleases(owner, repo, perPage = RELEASE_VERIFY_PAGE_SIZE)
+                }
             }
         return releases.fold(
             onSuccess = { list ->
-                list.any { release ->
-                    release.draft != true &&
-                        release.prerelease != true &&
-                        release.assets.any { it.name.endsWith(".apk", ignoreCase = true) }
-                }
+                val stable = list.filter { it.draft != true && it.prerelease != true }
+                ReleaseVerdictHolder(
+                    installable =
+                        stable.any { release ->
+                            release.assets.any { it.name.endsWith(".apk", ignoreCase = true) }
+                        },
+                    latestTag = stable.firstOrNull()?.tagName,
+                    assetNames = stable.flatMap { release -> release.assets.map { it.name } },
+                )
             },
-            onFailure = { true },
+            onFailure = { ReleaseVerdictHolder(installable = true, latestTag = null) },
         )
     }
+
+    private data class ReleaseVerdictHolder(
+        val installable: Boolean,
+        val latestTag: String?,
+        val assetNames: List<String> = emptyList(),
+    )
 
     override suspend fun linkManually(
         packageName: String,
@@ -535,6 +886,49 @@ class ExternalImportRepositoryImpl(
         externalLinkDao.deleteByPackageName(packageName)
         candidateSnapshot.update { it - packageName }
     }
+
+    // Match: rejected pairings persist in KSafe as package|host|owner/repo
+    // lines and are filtered out of every future scan suggestion list.
+    override suspend fun blacklistRepo(
+        packageName: String,
+        owner: String,
+        repo: String,
+        sourceHost: String?,
+    ) {
+        val entry = blacklistEntry(packageName, owner, repo, sourceHost)
+        val updated = (readBlacklist() + entry).distinct()
+        runCatching { ksafe.safePut(K_MATCH_BLACKLIST, updated.joinToString("\n")) }
+        Logger.i { "Match: blacklisted $entry" }
+    }
+
+    override fun observeBlacklist(): Flow<List<String>> =
+        ksafe.safeGetFlow(K_MATCH_BLACKLIST, "").map { raw ->
+            raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        }
+
+    override suspend fun removeBlacklistEntry(entry: String) {
+        val updated = readBlacklist() - entry
+        runCatching { ksafe.safePut(K_MATCH_BLACKLIST, updated.joinToString("\n")) }
+    }
+
+    private suspend fun readBlacklist(): List<String> =
+        runCatching { ksafe.safeGet<String>(K_MATCH_BLACKLIST, "") }
+            .getOrDefault("")
+            .lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+    private fun blacklistEntry(
+        packageName: String,
+        owner: String,
+        repo: String,
+        sourceHost: String?,
+    ): String = "$packageName|${sourceHost ?: "github"}|${owner.lowercase()}/${repo.lowercase()}"
+
+    private fun blacklistKey(
+        packageName: String,
+        suggestion: RepoMatchSuggestion,
+    ): String = blacklistEntry(packageName, suggestion.owner, suggestion.repo, suggestion.sourceHost)
 
     override suspend fun snapshotDecision(packageName: String): ExternalDecisionSnapshot? {
         val row = externalLinkDao.get(packageName) ?: return null
@@ -709,41 +1103,27 @@ class ExternalImportRepositoryImpl(
     private fun boostSearchSuggestions(
         candidate: ExternalAppCandidate,
         suggestions: List<RepoMatchSuggestion>,
-    ): List<RepoMatchSuggestion> {
-        val ownerHint = RepoMatchScoring.packageOwnerHint(candidate.packageName)
-        val tokens = RepoMatchScoring.packageTokens(candidate.packageName)
-        val label = RepoMatchScoring.normalizeName(candidate.appLabel)
-        if (ownerHint == null && tokens.isEmpty() && label.isEmpty()) return suggestions
-        return suggestions.map { suggestion ->
-            var boost = 0.0
-            if (ownerHint != null && RepoMatchScoring.normalizeOwner(suggestion.owner) == RepoMatchScoring.normalizeOwner(ownerHint)) {
-                boost += SEARCH_BOOST_OWNER_MATCH
-            }
-            val repoTokens =
-                suggestion.repo
-                    .lowercase()
-                    .split('-', '_')
-                    .filter { it.isNotEmpty() }
-            val matchedTokens = tokens.count { it in repoTokens }
-            if (matchedTokens > 0) {
-                boost +=
-                    (matchedTokens * SEARCH_BOOST_TOKEN_MATCH)
-                        .coerceAtMost(SEARCH_BOOST_TOKEN_CAP)
-            }
-            if (label.isNotEmpty() && RepoMatchScoring.normalizeName(suggestion.repo) == label) {
-                boost += SEARCH_BOOST_EXACT_LABEL_MATCH
-            }
-            if (boost == 0.0) {
-                suggestion
-            } else {
-                suggestion.copy(
-                    confidence =
-                        (suggestion.confidence + boost)
-                            .coerceAtMost(SEARCH_BOOST_MAX_CONFIDENCE),
+    ): List<RepoMatchSuggestion> =
+        suggestions.map { suggestion ->
+            val breakdown =
+                RepoMatchScoring.scoreSearchSuggestion(
+                    baseConfidence = suggestion.confidence,
+                    packageName = candidate.packageName,
+                    appLabel = candidate.appLabel,
+                    installedVersionName = candidate.versionName,
+                    repoOwner = suggestion.owner,
+                    repoName = suggestion.repo,
+                    repoDescription = suggestion.description,
                 )
+            Logger.d {
+                "MatchScore: ${candidate.packageName} -> ${suggestion.sourceHost ?: "github"}" +
+                    "/${suggestion.owner}/${suggestion.repo} base=${suggestion.confidence} " +
+                    "package=${breakdown.packageScore} name=${breakdown.nameScore} " +
+                    "version=${breakdown.versionScore} signature=${breakdown.signatureScore} " +
+                    "final=${breakdown.confidence}"
             }
+            suggestion.copy(confidence = breakdown.confidence)
         }
-    }
 
     private suspend fun searchForgejoHostForSuggestions(
         host: String,
@@ -817,8 +1197,214 @@ class ExternalImportRepositoryImpl(
         }
     }
 
+    private suspend fun searchGitlabForSuggestions(query: String): List<RepoMatchSuggestion> {
+        return try {
+            val safeQuery = query.trim().replace("\"", "")
+            if (safeQuery.isEmpty()) return emptyList()
+            val client = gitlabClientRegistry.clientFor(RepositoryUrlParser.GITLAB_HOST)
+            val projects =
+                client
+                    .searchRepositories(query = safeQuery, page = 1, perPage = GITLAB_SEARCH_LIMIT)
+                    .getOrNull() ?: return emptyList()
+            projects
+                .take(GITLAB_SEARCH_LIMIT)
+                .mapIndexed { index, project ->
+                    val confidence =
+                        GITLAB_SEARCH_BASE_CONFIDENCE -
+                            (index * GITLAB_SEARCH_RANK_DECAY)
+                    RepoMatchSuggestion(
+                        owner = project.pathWithNamespace.substringBeforeLast('/'),
+                        repo = project.pathWithNamespace.substringAfterLast('/'),
+                        confidence = confidence.coerceAtLeast(0.05),
+                        source = RepoMatchSource.GITLAB_SEARCH,
+                        stars = project.starCount,
+                        description = project.description,
+                        sourceHost = RepositoryUrlParser.GITLAB_HOST,
+                    )
+                }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.d { "GitLab search for '$query' failed: ${e.message}" }
+            emptyList()
+        }
+    }
+
+    // Anonymous GitLab search is substring-only with no relevance ranking, so a
+    // low-star project can sit beyond the 5-result page. When the package names
+    // its owner, try that owner's project directly instead of trusting search.
+    private suspend fun lookupGitlabProjectDirect(candidate: ExternalAppCandidate): RepoMatchSuggestion? {
+        val ownerHint = RepoMatchScoring.packageOwnerHint(candidate.packageName) ?: return null
+        val repoName =
+            RepoMatchScoring.normalizeName(candidate.appLabel).takeIf { it.isNotEmpty() } ?: return null
+        return try {
+            val client = gitlabClientRegistry.clientFor(RepositoryUrlParser.GITLAB_HOST)
+            val project = client.getProject("$ownerHint/$repoName").getOrNull() ?: return null
+            RepoMatchSuggestion(
+                owner = project.pathWithNamespace.substringBeforeLast('/'),
+                repo = project.pathWithNamespace.substringAfterLast('/'),
+                confidence = GITLAB_SEARCH_BASE_CONFIDENCE,
+                source = RepoMatchSource.GITLAB_SEARCH,
+                stars = project.starCount,
+                description = project.description,
+                sourceHost = RepositoryUrlParser.GITLAB_HOST,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.d { "GitLab direct lookup for '$ownerHint/$repoName' failed: ${e.message}" }
+            null
+        }
+    }
+
+    private suspend fun searchGitcodeForSuggestions(query: String): List<RepoMatchSuggestion> {
+        return try {
+            val safeQuery = query.trim().replace("\"", "")
+            if (safeQuery.isEmpty()) return emptyList()
+            val client =
+                gitcodeClientRegistry.clientFor(RepositoryUrlParser.GITCODE_HOST)
+            val projects =
+                client
+                    .searchRepositories(query = safeQuery, page = 1, perPage = GITCODE_SEARCH_FETCH_LIMIT)
+                    .getOrNull() ?: return emptyList()
+            // Mirrors and model repos are dropped before ranking so the five
+            // suggestion slots go to native code repos only.
+            val native =
+                projects.filter {
+                    !it.isGitCodeMirror() && it.isGitCodeCodeRepo() && it.hasGitCodeOwnerRepoPath()
+                }
+            Logger.d {
+                "GitCode: match search '$query' raw=${projects.size} native=${native.size}"
+            }
+            native
+                .take(GITCODE_SEARCH_LIMIT)
+                .mapIndexed { index, project ->
+                    val confidence =
+                        GITCODE_SEARCH_BASE_CONFIDENCE -
+                            (index * GITCODE_SEARCH_RANK_DECAY)
+                    RepoMatchSuggestion(
+                        owner = project.pathWithNamespace.substringBeforeLast('/'),
+                        repo = project.pathWithNamespace.substringAfterLast('/'),
+                        confidence = confidence.coerceAtLeast(0.05),
+                        source = RepoMatchSource.GITCODE_SEARCH,
+                        stars = project.starCount,
+                        description = project.description,
+                        sourceHost = RepositoryUrlParser.GITCODE_HOST,
+                    )
+                }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.d { "GitCode: match search for '$query' failed: ${e.message}" }
+            emptyList()
+        }
+    }
+
+    // Search ranking can bury a small native project under mirrors; when the
+    // package names its owner, try that owner's project directly.
+    private suspend fun lookupGitcodeProjectDirect(candidate: ExternalAppCandidate): RepoMatchSuggestion? {
+        val ownerHint = RepoMatchScoring.packageOwnerHint(candidate.packageName) ?: return null
+        val repoName =
+            RepoMatchScoring.normalizeName(candidate.appLabel).takeIf { it.isNotEmpty() } ?: return null
+        return try {
+            val client =
+                gitcodeClientRegistry.clientFor(RepositoryUrlParser.GITCODE_HOST)
+            val project = client.getProject(ownerHint, repoName).getOrNull() ?: return null
+            if (project.isGitCodeMirror() || !project.isGitCodeCodeRepo()) return null
+            RepoMatchSuggestion(
+                owner = project.pathWithNamespace.substringBeforeLast('/'),
+                repo = project.pathWithNamespace.substringAfterLast('/'),
+                confidence = GITCODE_SEARCH_BASE_CONFIDENCE,
+                source = RepoMatchSource.GITCODE_SEARCH,
+                stars = project.starCount,
+                description = project.description,
+                sourceHost = RepositoryUrlParser.GITCODE_HOST,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.d { "GitCode: direct lookup for '$ownerHint/$repoName' failed: ${e.message}" }
+            null
+        }
+    }
+
+    private suspend fun searchGiteeForSuggestions(query: String): List<RepoMatchSuggestion> {
+        return try {
+            val safeQuery = query.trim().replace("\"", "")
+            if (safeQuery.isEmpty()) return emptyList()
+            val client =
+                giteeClientRegistry.clientFor(RepositoryUrlParser.GITEE_HOST)
+            val hits =
+                client
+                    .searchRepositories(query = safeQuery, page = 1, perPage = GITEE_SEARCH_FETCH_LIMIT)
+                    .getOrNull() ?: return emptyList()
+            // Fetch wider than the suggestion limit because hits without a
+            // parseable owner and repo path map to null and are dropped
+            // before ranking, so the five slots go to usable repos only.
+            val summaries = hits.mapNotNull { it.toSummary(RepositoryUrlParser.GITEE_HOST) }
+            Logger.d {
+                "Gitee: match search '$query' raw=${hits.size} mapped=${summaries.size}"
+            }
+            summaries
+                .take(GITEE_SEARCH_LIMIT)
+                .mapIndexed { index, summary ->
+                    val confidence =
+                        GITEE_SEARCH_BASE_CONFIDENCE -
+                            (index * GITEE_SEARCH_RANK_DECAY)
+                    RepoMatchSuggestion(
+                        owner = summary.owner.login,
+                        repo = summary.name,
+                        confidence = confidence.coerceAtLeast(0.05),
+                        source = RepoMatchSource.GITEE_SEARCH,
+                        stars = summary.stargazersCount,
+                        description = summary.description,
+                        sourceHost = RepositoryUrlParser.GITEE_HOST,
+                    )
+                }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.d { "Gitee: match search for '$query' failed: ${e.message}" }
+            emptyList()
+        }
+    }
+
+    // Search ranking can bury a small project; when the package names its
+    // owner, try that owner's project directly. Detail lookup is anonymous,
+    // but the caller only runs this with a token stored, since the release
+    // verification that follows needs one.
+    private suspend fun lookupGiteeProjectDirect(candidate: ExternalAppCandidate): RepoMatchSuggestion? {
+        val ownerHint = RepoMatchScoring.packageOwnerHint(candidate.packageName) ?: return null
+        val repoName =
+            RepoMatchScoring.normalizeName(candidate.appLabel).takeIf { it.isNotEmpty() } ?: return null
+        return try {
+            val client =
+                giteeClientRegistry.clientFor(RepositoryUrlParser.GITEE_HOST)
+            val summary =
+                client
+                    .getProject(ownerHint, repoName)
+                    .getOrNull()
+                    ?.toSummary(RepositoryUrlParser.GITEE_HOST) ?: return null
+            RepoMatchSuggestion(
+                owner = summary.owner.login,
+                repo = summary.name,
+                confidence = GITEE_SEARCH_BASE_CONFIDENCE,
+                source = RepoMatchSource.GITEE_SEARCH,
+                stars = summary.stargazersCount,
+                description = summary.description,
+                sourceHost = RepositoryUrlParser.GITEE_HOST,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.d { "Gitee: direct lookup for '$ownerHint/$repoName' failed: ${e.message}" }
+            null
+        }
+    }
+
     companion object {
         private const val K_INITIAL_SCAN_AT = "external_import_initial_scan_at"
+        private const val K_MATCH_BLACKLIST = "external_import_match_blacklist"
         private const val K_SIGNING_SEED_SYNCED_AT = "signing_seed_synced_at"
         private const val SIGNING_SEED_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000L
         private const val SKIP_TTL_MILLIS: Long = 7L * 24 * 60 * 60 * 1000
@@ -844,15 +1430,43 @@ class ExternalImportRepositoryImpl(
         private const val GITHUB_SEARCH_BASE_CONFIDENCE = 0.55
         private const val GITHUB_SEARCH_RANK_DECAY = 0.08
 
-        private const val SEARCH_BOOST_OWNER_MATCH = 0.20
-        private const val SEARCH_BOOST_TOKEN_MATCH = 0.10
-        private const val SEARCH_BOOST_TOKEN_CAP = 0.15
-        private const val SEARCH_BOOST_EXACT_LABEL_MATCH = 0.10
+        private const val GITLAB_SEARCH_CANDIDATE_BUDGET = 12
+        private const val GITLAB_SEARCH_LIMIT = 5
+        private const val GITLAB_SEARCH_CONCURRENCY = 8
+        private const val GITLAB_SEARCH_PER_CALL_TIMEOUT_MS = 4_000L
+        private const val GITLAB_SEARCH_BASE_CONFIDENCE = 0.55
+        private const val GITLAB_SEARCH_RANK_DECAY = 0.08
+
+        private const val GITCODE_SEARCH_CANDIDATE_BUDGET = 12
+        private const val GITCODE_SEARCH_LIMIT = 5
+
+        // Fetch wider than the suggestion limit because mirror filtering
+        // discards most raw hits before ranking.
+        private const val GITCODE_SEARCH_FETCH_LIMIT = 20
+        private const val GITCODE_SEARCH_CONCURRENCY = 8
+        private const val GITCODE_SEARCH_PER_CALL_TIMEOUT_MS = 4_000L
+        private const val GITCODE_SEARCH_BASE_CONFIDENCE = 0.55
+        private const val GITCODE_SEARCH_RANK_DECAY = 0.08
+
+        private const val GITEE_SEARCH_CANDIDATE_BUDGET = 12
+        private const val GITEE_SEARCH_LIMIT = 5
+
+        // Fetch wider than the suggestion limit because unparseable hits
+        // are dropped by the mapper before ranking.
+        private const val GITEE_SEARCH_FETCH_LIMIT = 20
+        private const val GITEE_SEARCH_CONCURRENCY = 8
+        private const val GITEE_SEARCH_PER_CALL_TIMEOUT_MS = 4_000L
+        private const val GITEE_SEARCH_BASE_CONFIDENCE = 0.55
+        private const val GITEE_SEARCH_RANK_DECAY = 0.08
+
+        private const val SIGNATURE_SUGGESTION_BOOST = 0.15
 
         // Search hits stay suggestions only: below the 0.85 auto-link threshold.
         private const val SEARCH_BOOST_MAX_CONFIDENCE = 0.80
 
         private const val RELEASE_VERIFY_BUDGET = 60
+        private const val RELEASE_VERIFY_PER_CANDIDATE = 3
+        private const val RELEASE_VERIFY_MIN_CONFIDENCE = 0.45
         private const val RELEASE_VERIFY_TIMEOUT_MS = 5_000L
         private const val RELEASE_VERIFY_PAGE_SIZE = 10
 
@@ -863,6 +1477,7 @@ class ExternalImportRepositoryImpl(
                 RepoMatchSource.FINGERPRINT,
             )
         private const val MATCH_BATCH_SIZE = 25
+        private const val MATCH_BATCH_CONCURRENCY = 4
         private const val FINGERPRINT_CONFIDENCE = 0.92
         private const val SEARCH_OVERRIDE_CONFIDENCE = 0.5
         private const val SEARCH_LIMIT = 10

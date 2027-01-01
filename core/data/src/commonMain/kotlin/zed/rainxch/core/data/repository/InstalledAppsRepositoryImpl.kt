@@ -20,14 +20,19 @@ import zed.rainxch.core.data.mappers.toDomain
 import zed.rainxch.core.data.mappers.toEntity
 import zed.rainxch.core.data.mappers.toReleaseWindow
 import zed.rainxch.core.data.mappers.toUpdateCheckWindow
+import zed.rainxch.core.data.network.GitCodeClientRegistry
 import zed.rainxch.core.data.network.GitHubClientProvider
+import zed.rainxch.core.data.network.GitLabClientRegistry
+import zed.rainxch.core.data.network.GiteeClientRegistry
 import zed.rainxch.core.domain.model.account.github.GithubRelease
 import zed.rainxch.core.domain.model.installation.InstallSource
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.ParkedInstallDisposal
+import zed.rainxch.core.domain.model.installation.SystemPackageInfo
 import zed.rainxch.core.domain.model.installation.clearPending
 import zed.rainxch.core.domain.model.installation.confirmInstall
 import zed.rainxch.core.domain.model.installation.markPending
+import zed.rainxch.core.domain.model.installation.tagForObservedBuild
 import zed.rainxch.core.domain.model.smart_detect.MatchingPreview
 import zed.rainxch.core.domain.network.DigestVerifier
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
@@ -39,6 +44,8 @@ import zed.rainxch.core.domain.utils.ResolvedRelease
 import zed.rainxch.core.domain.utils.TrackedReleaseResolver
 import zed.rainxch.core.domain.utils.UpdateVerdict
 import zed.rainxch.core.domain.utils.VersionMath
+import zed.rainxch.core.domain.utils.VersionVerdict
+import zed.rainxch.core.domain.utils.resolveExternalInstallVerdict
 import kotlin.coroutines.cancellation.CancellationException
 
 class InstalledAppsRepositoryImpl(
@@ -49,6 +56,9 @@ class InstalledAppsRepositoryImpl(
     private val clientProvider: GitHubClientProvider,
     private val backendApiClient: zed.rainxch.core.data.network.BackendApiClient,
     private val forgejoClientRegistry: zed.rainxch.core.data.network.ForgejoClientRegistry,
+    private val gitlabClientRegistry: GitLabClientRegistry,
+    private val gitcodeClientRegistry: GitCodeClientRegistry,
+    private val giteeClientRegistry: GiteeClientRegistry,
     private val packageMonitor: PackageMonitor,
     private val digestVerifier: DigestVerifier,
 ) : InstalledAppsRepository {
@@ -119,7 +129,26 @@ class InstalledAppsRepositoryImpl(
         sourceHost: String? = null,
     ): List<GithubRelease> {
         if (sourceHost != null) {
-            return fetchForgejoReleaseWindow(sourceHost, owner, repo, includePreReleases)
+            return when {
+                zed.rainxch.core.domain.utils.RepositoryUrlParser
+                    .isGitLabHost(sourceHost) -> {
+                    fetchGitlabReleaseWindow(sourceHost, owner, repo, includePreReleases)
+                }
+
+                zed.rainxch.core.domain.utils.RepositoryUrlParser
+                    .isGitCodeHost(sourceHost) -> {
+                    fetchGitcodeReleaseWindow(owner, repo, includePreReleases)
+                }
+
+                zed.rainxch.core.domain.utils.RepositoryUrlParser
+                    .isGiteeHost(sourceHost) -> {
+                    fetchGiteeReleaseWindow(owner, repo, includePreReleases)
+                }
+
+                else -> {
+                    fetchForgejoReleaseWindow(sourceHost, owner, repo, includePreReleases)
+                }
+            }
         }
         val backendResult = backendApiClient.getReleases(owner, repo, perPage = RELEASE_WINDOW)
         val backendReleases =
@@ -196,18 +225,85 @@ class InstalledAppsRepositoryImpl(
     ): Boolean {
         val stored = installedAppsDao.getAppByPackage(packageName) ?: return false
         if (!stored.updateCheckEnabled) return false
-        val app = parkedInstallSettler.settleIfInstalled(stored)
+        val settled = parkedInstallSettler.settleIfInstalled(stored)
+        val app = reconcileWithSystem(settled)
         val releases =
             try {
                 window(app)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // A failed fetch (429 included) says nothing about updates.
+                // Keep the stored verdict and do not stamp lastChecked, so
+                // the next check retries instead of reporting no update.
                 Logger.e { "Failed to check updates for $packageName: ${e.message}" }
-                installedAppsDao.updateLastChecked(packageName, System.currentTimeMillis())
-                return false
+                return app.isUpdateAvailable
             }
         return checkAgainstWindow(app, releases, recordUnmatched)
+    }
+
+    // An update installed outside this app can miss the package broadcast, or
+    // land while the verdict stays undecidable. Sync the record from the
+    // system before comparing tags so a current install stops prompting.
+    private suspend fun reconcileWithSystem(app: InstalledAppEntity): InstalledAppEntity {
+        if (app.isPendingInstall) return app
+        val systemInfo =
+            try {
+                packageMonitor.getInstalledPackageInfo(app.packageName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.w { "System reconcile lookup failed for ${app.packageName}: ${e.message}" }
+                null
+            } ?: return app
+        if (systemInfo.versionCode <= 0L &&
+            systemInfo.versionName == SystemPackageInfo.UNKNOWN_VERSION_NAME
+        ) {
+            return app
+        }
+        val versionChanged =
+            systemInfo.versionCode != app.installedVersionCode ||
+                systemInfo.versionName != app.installedVersionName
+        if (!versionChanged) return app
+
+        val domain = app.toDomain()
+        val verdict =
+            resolveExternalInstallVerdict(
+                app = domain,
+                newVersionName = systemInfo.versionName,
+                newVersionCode = systemInfo.versionCode,
+            )
+        val isUpdateAvailable =
+            when (verdict) {
+                VersionVerdict.UP_TO_DATE -> false
+                VersionVerdict.UPDATE_AVAILABLE -> true
+                VersionVerdict.UNKNOWN -> app.isUpdateAvailable
+            }
+        val installedSigner = systemInfo.signingFingerprint
+
+        executeInTransaction {
+            updateInstalledVersion(
+                packageName = app.packageName,
+                installedVersion =
+                    domain.tagForObservedBuild(systemInfo.versionName, systemInfo.versionCode),
+                installedVersionName = systemInfo.versionName,
+                installedVersionCode = systemInfo.versionCode,
+                isUpdateAvailable = isUpdateAvailable,
+            )
+            // An unreadable signer (null) must never erase the stored one.
+            if (installedSigner != null &&
+                !installedSigner.equals(app.signingFingerprint, ignoreCase = true)
+            ) {
+                updateSigningFingerprint(app.packageName, installedSigner)
+            }
+            clearInstallBinding(app.packageName)
+        }
+        Logger.d {
+            "Reconciled ${app.packageName} with system " +
+                "v${systemInfo.versionName}(${systemInfo.versionCode}), " +
+                "verdict=$verdict, updateAvailable=$isUpdateAvailable"
+        }
+        return installedAppsDao.getAppByPackage(app.packageName) ?: app
     }
 
     private suspend fun checkAgainstWindow(
@@ -374,18 +470,59 @@ class InstalledAppsRepositoryImpl(
         val app = installedAppsDao.getAppByPackage(packageName) ?: return null
 
         // The dead URL came from the backend's stale release copy, so the fallback must read the
-        // host itself instead of asking the same backend again.
+        // host itself instead of asking the same backend again. A failed
+        // read (429 included) resolves to null here; the stored update
+        // state is untouched either way.
         val releases =
-            if (app.sourceHost != null) {
-                fetchForgejoReleaseWindow(app.sourceHost, app.repoOwner, app.repoName, app.includePreReleases)
-            } else {
-                fetchGithubReleaseWindow(httpClient, app.repoOwner, app.repoName, app.includePreReleases, RELEASE_WINDOW)
+            try {
+                fetchTrackedReleaseWindow(app)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e { "Resolve tracked release failed for $packageName: ${e.message}" }
+                return null
             }
 
         if (releases.isEmpty()) return null
 
         return resolveTrackedReleaseFor(app, releases)
     }
+
+    private suspend fun fetchTrackedReleaseWindow(app: InstalledAppEntity): List<GithubRelease> =
+        if (app.sourceHost != null) {
+            when {
+                zed.rainxch.core.domain.utils.RepositoryUrlParser
+                    .isGitLabHost(app.sourceHost) -> {
+                    fetchGitlabReleaseWindow(
+                        app.sourceHost,
+                        app.repoOwner,
+                        app.repoName,
+                        app.includePreReleases,
+                    )
+                }
+
+                zed.rainxch.core.domain.utils.RepositoryUrlParser
+                    .isGitCodeHost(app.sourceHost) -> {
+                    fetchGitcodeReleaseWindow(app.repoOwner, app.repoName, app.includePreReleases)
+                }
+
+                zed.rainxch.core.domain.utils.RepositoryUrlParser
+                    .isGiteeHost(app.sourceHost) -> {
+                    fetchGiteeReleaseWindow(app.repoOwner, app.repoName, app.includePreReleases)
+                }
+
+                else -> {
+                    fetchForgejoReleaseWindow(
+                        app.sourceHost,
+                        app.repoOwner,
+                        app.repoName,
+                        app.includePreReleases,
+                    )
+                }
+            }
+        } else {
+            fetchGithubReleaseWindow(httpClient, app.repoOwner, app.repoName, app.includePreReleases, RELEASE_WINDOW)
+        }
 
     override suspend fun checkAllForUpdates() {
         // App start, Library and the background worker can ask at once; a run already in
@@ -733,6 +870,75 @@ class InstalledAppsRepositoryImpl(
         )
     }
 
+    private suspend fun fetchGitlabReleaseWindow(
+        host: String,
+        owner: String,
+        repo: String,
+        includePreReleases: Boolean,
+    ): List<GithubRelease> {
+        val client = gitlabClientRegistry.clientFor(host)
+        return try {
+            val releases =
+                client.getReleases("$owner/$repo", perPage = RELEASE_WINDOW).getOrThrow()
+            releases.toReleaseWindow(includePreReleases)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Failure is not "no update": throw so the caller keeps the
+            // stored update state instead of clearing it on a 429.
+            Logger.e { "GitLab: release window fetch failed for $host/$owner/$repo: ${e.message}" }
+            throw e
+        }
+    }
+
+    private suspend fun fetchGitcodeReleaseWindow(
+        owner: String,
+        repo: String,
+        includePreReleases: Boolean,
+    ): List<GithubRelease> {
+        // Stored sourceHost is canonical gitcode.com even for AtomGit links,
+        // so the registry key never needs the alias domain.
+        val client =
+            gitcodeClientRegistry.clientFor(
+                zed.rainxch.core.domain.utils.RepositoryUrlParser.GITCODE_HOST,
+            )
+        return try {
+            val releases =
+                client.getReleases(owner, repo, perPage = RELEASE_WINDOW).getOrThrow()
+            releases.toReleaseWindow(includePreReleases)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.e { "GitCode: release window fetch failed for $owner/$repo: ${e.message}" }
+            throw e
+        }
+    }
+
+    private suspend fun fetchGiteeReleaseWindow(
+        owner: String,
+        repo: String,
+        includePreReleases: Boolean,
+    ): List<GithubRelease> {
+        // Releases stay hidden without a token, so an empty window here can
+        // mean the token is missing rather than the repo having no releases.
+        // The prerelease filter follows the stored include_pre_releases flag
+        // through toReleaseWindow, same as the other forges.
+        val client =
+            giteeClientRegistry.clientFor(
+                zed.rainxch.core.domain.utils.RepositoryUrlParser.GITEE_HOST,
+            )
+        return try {
+            val releases =
+                client.getReleases(owner, repo, perPage = RELEASE_WINDOW).getOrThrow()
+            releases.toReleaseWindow(includePreReleases)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.e { "Gitee: release window fetch failed for $owner/$repo: ${e.message}" }
+            throw e
+        }
+    }
+
     private suspend fun fetchForgejoReleaseWindow(
         host: String,
         owner: String,
@@ -742,14 +948,13 @@ class InstalledAppsRepositoryImpl(
         val client = forgejoClientRegistry.clientFor(host)
         return try {
             val releases =
-                client.getReleases(owner, repo, perPage = RELEASE_WINDOW).getOrNull()
-                    ?: return emptyList()
+                client.getReleases(owner, repo, perPage = RELEASE_WINDOW).getOrThrow()
             releases.toReleaseWindow(includePreReleases)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Logger.e { "Forgejo fetch failed for $host/$owner/$repo: ${e.message}" }
-            emptyList()
+            Logger.e { "Forgejo: release window fetch failed for $host/$owner/$repo: ${e.message}" }
+            throw e
         }
     }
 }

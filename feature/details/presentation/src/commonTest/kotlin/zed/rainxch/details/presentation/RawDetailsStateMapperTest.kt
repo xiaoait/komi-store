@@ -94,6 +94,63 @@ class RawDetailsStateMapperTest {
         assertNull(state.selectedRelease?.description)
     }
 
+    @Test
+    fun the_header_description_renders_the_translation_while_it_is_shown() {
+        val repo = repository(description = "Unofficial client")
+        val state =
+            RawDetailsState(
+                repository = repo,
+                descriptionTranslation =
+                    TranslationState(
+                        translatedText = "非官方客户端",
+                        isShowingTranslation = true,
+                    ),
+            ).toView()
+
+        assertEquals("非官方客户端", state.repository?.description)
+        assertEquals("Unofficial client", state.originalDescription)
+    }
+
+    @Test
+    fun the_header_description_keeps_the_original_when_the_translation_is_hidden() {
+        val repo = repository(description = "Unofficial client")
+        val state =
+            RawDetailsState(
+                repository = repo,
+                descriptionTranslation =
+                    TranslationState(
+                        translatedText = "非官方客户端",
+                        isShowingTranslation = false,
+                    ),
+            ).toView()
+
+        assertEquals("Unofficial client", state.repository?.description)
+    }
+
+    private fun repository(description: String?) =
+        zed.rainxch.core.domain.model.account.github.GithubRepoSummary(
+            id = 1,
+            name = "hongguotv",
+            fullName = "xycvip/hongguotv",
+            owner =
+                zed.rainxch.core.domain.model.account.github.GithubUser(
+                    id = 2,
+                    login = "xycvip",
+                    avatarUrl = "",
+                    htmlUrl = "https://atomgit.com/xycvip",
+                ),
+            description = description,
+            defaultBranch = "main",
+            htmlUrl = "https://atomgit.com/xycvip/hongguotv",
+            stargazersCount = 0,
+            forksCount = 0,
+            language = null,
+            topics = emptyList(),
+            releasesUrl = "",
+            updatedAt = "2026-01-01T00:00:00Z",
+            sourceHost = "gitcode.com",
+        )
+
     private fun release(
         id: Long,
         description: String?,

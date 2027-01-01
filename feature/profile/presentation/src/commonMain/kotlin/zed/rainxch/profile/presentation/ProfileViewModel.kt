@@ -30,6 +30,11 @@ class ProfileViewModel(
 
     init {
         observeLoggedInStatus()
+        viewModelScope.launch {
+            userSessionRepository.loginInfo().collect { info ->
+                _state.update { it.copy(loginInfo = info) }
+            }
+        }
     }
 
     private fun setSession(session: ProfileSession) {

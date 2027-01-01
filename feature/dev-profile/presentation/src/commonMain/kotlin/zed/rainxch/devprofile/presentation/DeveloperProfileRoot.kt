@@ -224,6 +224,67 @@ fun DeveloperProfileScreen(
                 }
             }
 
+            if (state.followListKind != null) {
+                zed.rainxch.core.presentation.components.overlays.KomiDialog(
+                    onDismissRequest = { onAction(DeveloperProfileAction.OnDismissFollowList) },
+                    confirmButton = {
+                        KomiButton(
+                            onClick = { onAction(DeveloperProfileAction.OnDismissFollowList) },
+                            label = stringResource(Res.string.dismiss),
+                            variant = KomiButtonVariant.Text,
+                            size = KomiButtonSize.Sm,
+                        )
+                    },
+                    title = {
+                        KomiText(
+                            text =
+                                stringResource(
+                                    if (state.followListKind == true) {
+                                        Res.string.followers
+                                    } else {
+                                        Res.string.following
+                                    },
+                                ),
+                            role = KomiTextRole.CardTitle,
+                        )
+                    },
+                    text = {
+                        if (state.isLoadingFollowList) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { KomiCircularProgress() }
+                        } else {
+                            LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp)) {
+                                items(items = state.followUsers, key = { it.login }) { user ->
+                                    Row(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    onAction(
+                                                        DeveloperProfileAction.OnDismissFollowList,
+                                                    )
+                                                    onAction(
+                                                        DeveloperProfileAction.OnNavigateToUser(
+                                                            user.login,
+                                                        ),
+                                                    )
+                                                }.padding(vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        KomiText(
+                                            text = "@${user.login}",
+                                            role = KomiTextRole.Body,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+
             if (state.errorMessage != null && state.profile != null) {
                 val colors = LocalPersonality.current.colors
                 KomiSurface(
@@ -279,6 +340,7 @@ private fun EmptyReposContent(
 ) {
     val message =
         when (filter) {
+            RepoFilterType.ALL -> stringResource(Res.string.no_repos_with_releases)
             RepoFilterType.WITH_RELEASES -> stringResource(Res.string.no_repos_with_releases)
             RepoFilterType.WITH_INSTALLABLE -> stringResource(Res.string.no_repos_with_installable)
             RepoFilterType.INSTALLED -> stringResource(Res.string.no_installed_repos)

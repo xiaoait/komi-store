@@ -27,7 +27,11 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
 import org.jetbrains.compose.resources.stringResource
+import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
+import zed.rainxch.core.domain.model.account.github.GithubUser
+import zed.rainxch.core.domain.model.account.github.RepoSeedCache
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
+import zed.rainxch.core.domain.utils.RepositoryUrlParser
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
 import zed.rainxch.core.presentation.components.text.KomiText
@@ -75,7 +79,34 @@ fun DiscoveryRepoCard(
         downloads = repo.downloadCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         releasedAgoDays = daysSinceIso(repo.latestReleaseDate) ?: Int.MAX_VALUE,
         releasedAt = repo.latestReleaseDate,
-        onOpen = onClick,
+        sourceLabel = sourceLabel(repo.sourceHost),
+        onOpen = {
+            RepoSeedCache.put(
+                GithubRepoSummary(
+                    id = repo.id,
+                    name = repo.name,
+                    fullName = repo.fullName,
+                    owner = GithubUser(repo.owner.id, repo.owner.login, repo.owner.avatarUrl, repo.owner.htmlUrl),
+                    description = repo.description,
+                    defaultBranch = repo.defaultBranch,
+                    htmlUrl = repo.htmlUrl,
+                    stargazersCount = repo.stargazersCount,
+                    forksCount = repo.forksCount,
+                    language = repo.language,
+                    topics = repo.topics?.toList(),
+                    releasesUrl = repo.releasesUrl,
+                    updatedAt = repo.updatedAt,
+                    isFork = repo.isFork,
+                    availablePlatforms = repo.availablePlatforms.toList(),
+                    downloadCount = repo.downloadCount,
+                    latestReleaseDate = repo.latestReleaseDate,
+                    latestReleaseTag = repo.latestReleaseTag,
+                    sourceHost = repo.sourceHost,
+                    dailyStars = repo.dailyStars,
+                ),
+            )
+            onClick()
+        },
         modifier = modifier,
         onLongPress = longPress,
         feed = feed,
@@ -138,6 +169,18 @@ fun DiscoveryRepoCard(
         }
     }
 }
+
+private fun sourceLabel(sourceHost: String?): String =
+    when {
+        sourceHost == null -> "GitHub"
+        RepositoryUrlParser.isGitLabHost(sourceHost) -> "GitLab"
+        // AtomGit is the display name; sourceHost stays gitcode.com since
+        // both domains share one backend and identity keys on that host.
+        RepositoryUrlParser.isGitCodeHost(sourceHost) -> "AtomGit"
+        RepositoryUrlParser.isGiteeHost(sourceHost) -> "Gitee"
+        sourceHost.equals("codeberg.org", ignoreCase = true) -> "Codeberg"
+        else -> sourceHost
+    }
 
 @Composable
 private fun RepoActionRow(

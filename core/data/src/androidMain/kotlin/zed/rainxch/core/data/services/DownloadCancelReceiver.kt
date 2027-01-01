@@ -74,10 +74,10 @@ class DownloadCancelReceiver : BroadcastReceiver() {
     private enum class Dispatch { PAUSE, RESUME, DELETE }
 
     companion object {
-        const val ACTION_CANCEL = "zed.rainxch.githubstore.action.CANCEL_DOWNLOAD"
-        const val ACTION_DISCARD = "zed.rainxch.githubstore.action.DISCARD_DOWNLOAD"
-        const val ACTION_RESUME = "zed.rainxch.githubstore.action.RESUME_DOWNLOAD"
-        const val EXTRA_PACKAGE_NAME = "zed.rainxch.githubstore.extra.PACKAGE_NAME"
+        const val ACTION_CANCEL = "com.wumian.komistore.action.CANCEL_DOWNLOAD"
+        const val ACTION_DISCARD = "com.wumian.komistore.action.DISCARD_DOWNLOAD"
+        const val ACTION_RESUME = "com.wumian.komistore.action.RESUME_DOWNLOAD"
+        const val EXTRA_PACKAGE_NAME = "com.wumian.komistore.extra.PACKAGE_NAME"
 
         const val URI_SCHEME_PAUSE = "githubstore-cancel"
         const val URI_SCHEME_DISCARD = "githubstore-discard"

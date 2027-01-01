@@ -7,7 +7,7 @@ sealed interface MirrorPickerEvent {
 
     data class FastestMirrorChosen(
         val displayName: String,
-        val latencyMs: Int,
+        val speedLabel: String,
     ) : MirrorPickerEvent
 
     data object NoMirrorResponded : MirrorPickerEvent

@@ -15,6 +15,7 @@ interface Downloader {
         suggestedFileName: String? = null,
         bypassMirror: Boolean = false,
         identity: AssetIdentity? = null,
+        segmentUrls: List<String> = emptyList(),
     ): Flow<DownloadProgress>
 
     suspend fun saveToFile(

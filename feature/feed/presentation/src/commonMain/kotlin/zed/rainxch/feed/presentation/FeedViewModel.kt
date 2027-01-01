@@ -5,10 +5,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,8 +17,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import org.jetbrains.compose.resources.getString
 import zed.rainxch.core.domain.getPlatform
 import zed.rainxch.core.domain.helpers.ShareManager
@@ -43,12 +39,15 @@ import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.repository.UserSessionRepository
 import zed.rainxch.core.presentation.model.DiscoveryRepositoryUi
 import zed.rainxch.details.domain.repository.TranslationRepository
+import zed.rainxch.details.domain.util.CardDescriptionTranslator
 import zed.rainxch.feed.domain.repository.FeedRepository
 import zed.rainxch.feed.presentation.model.toDiscoveryRepoUi
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_share_link
 import zed.rainxch.githubstore.core.presentation.res.feed_failed_to_load
 import zed.rainxch.githubstore.core.presentation.res.link_copied_to_clipboard
+import kotlin.time.ExperimentalTime
+import kotlin.time.TimeSource
 
 class FeedViewModel(
     private val feedRepository: FeedRepository,
@@ -67,10 +66,20 @@ class FeedViewModel(
     private var hasLoadedInitialData = false
     private var loadJob: Job? = null
     private var pageJob: Job? = null
-    private var descriptionTranslationJob: Job? = null
-    private val translatedDescriptions = mutableMapOf<Long, String>()
+    private var mixinJob: Job? = null
+    private val cardTranslator =
+        CardDescriptionTranslator(
+            scope = viewModelScope,
+            surface = "feed",
+            tweaksRepository = tweaksRepository,
+            translationRepository = translationRepository,
+            logger = logger,
+            cards = { (feedRepos + gitlabRepos).map { it.id to it.description } },
+            apply = { rebuild() },
+        )
 
     private var feedRepos: List<GithubRepoSummary> = emptyList()
+    private var gitlabRepos: List<GithubRepoSummary> = emptyList()
     private var nextPage = 1
     private var hasMore = false
     private var isOffline = false
@@ -104,7 +113,7 @@ class FeedViewModel(
                     observeHideSeenEnabled()
                     observeFeedLayout()
                     observeBrowseFilter()
-                    observeAutoTranslateSetting()
+                    cardTranslator.observeSetting()
                     reload(isRefresh = false)
                     hasLoadedInitialData = true
                 }
@@ -121,6 +130,13 @@ class FeedViewModel(
         when (action) {
             FeedAction.OnRefresh -> {
                 reload(isRefresh = true)
+            }
+
+            FeedAction.OnShuffle -> {
+                feedRepos = feedRepos.shuffled()
+                gitlabRepos = gitlabRepos.shuffled()
+                rebuild()
+                viewModelScope.launch { _events.send(FeedEvent.OnScrollToTop) }
             }
 
             FeedAction.OnRetry -> {
@@ -229,6 +245,7 @@ class FeedViewModel(
     private fun reload(isRefresh: Boolean) {
         loadJob?.cancel()
         pageJob?.cancel()
+        loadGitlabMixins(forceRefresh = isRefresh)
         loadJob =
             viewModelScope.launch {
                 _state.update {
@@ -239,6 +256,33 @@ class FeedViewModel(
                     )
                 }
                 loadPage(page = 1, replace = true, forceRefresh = isRefresh)
+            }
+    }
+
+    // Mix-ins load beside the feed, never in front of it: a slow or failed
+    // GitLab fetch must not delay or break the backend list.
+    private fun loadGitlabMixins(forceRefresh: Boolean) {
+        mixinJob?.cancel()
+        val platform =
+            if (selectedPlatform == DiscoveryPlatform.All) {
+                detectedPlatform()
+            } else {
+                selectedPlatform
+            }
+        mixinJob =
+            viewModelScope.launch {
+                val mixins =
+                    try {
+                        feedRepository.getGitlabMixins(platform, forceRefresh)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logger.warn("GitLab mix-ins load failed: ${e.message}")
+                        emptyList()
+                    }
+                gitlabRepos = mixins
+                rebuild()
+                cardTranslator.translateVisible()
             }
     }
 
@@ -279,7 +323,7 @@ class FeedViewModel(
                     )
                 }
                 rebuild()
-                translateVisibleDescriptions()
+                cardTranslator.translateVisible(newestFirst = !replace)
             },
             onFailure = { error ->
                 if (error is CancellationException) throw error
@@ -302,12 +346,39 @@ class FeedViewModel(
     }
 
     private fun rebuild() {
-        val visible =
-            feedRepos
-                .filter { repo -> repo.id !in hiddenIds && (!isHideSeenEnabled || repo.id !in seenIds) }
+        fun List<GithubRepoSummary>.visibleOnly(): List<GithubRepoSummary> =
+            filter { repo -> repo.id !in hiddenIds && (!isHideSeenEnabled || repo.id !in seenIds) }
                 .filter { repo -> selectedCategory.matches(repo.topicCodes) }
-                .map { it.toCard() }
-                .toImmutableList()
+
+        val backendVisible = feedRepos.visibleOnly()
+        val backendIds = backendVisible.mapTo(HashSet()) { it.id }
+        val backendNames = backendVisible.mapTo(HashSet()) { it.fullName.lowercase() }
+        val gitlabVisible =
+            gitlabRepos
+                .visibleOnly()
+                .filter { it.id !in backendIds && it.fullName.lowercase() !in backendNames }
+
+        // One GitLab app after every five backend apps; leftovers go last so
+        // a short backend page still surfaces the whole mix-in batch.
+        val merged = mutableListOf<GithubRepoSummary>()
+        var gitlabIndex = 0
+        backendVisible.forEachIndexed { index, repo ->
+            merged.add(repo)
+            if ((index + 1) % GITLAB_MIXIN_INTERVAL == 0 && gitlabIndex < gitlabVisible.size) {
+                merged.add(gitlabVisible[gitlabIndex])
+                gitlabIndex++
+            }
+        }
+        while (gitlabIndex < gitlabVisible.size) {
+            merged.add(gitlabVisible[gitlabIndex])
+            gitlabIndex++
+        }
+
+        val visible = merged.map { it.toCard() }.toImmutableList()
+        logger.debug(
+            "CardTranslate: surface=feed writer=rebuild repos=${visible.size} " +
+                "translated=${cardTranslator.translatedCount}",
+        )
 
         _state.update {
             it.copy(
@@ -319,8 +390,7 @@ class FeedViewModel(
     }
 
     private fun GithubRepoSummary.toCard(): DiscoveryRepositoryUi {
-        val translated = translatedDescriptions[id]
-        val repo = if (translated != null) copy(description = translated) else this
+        val repo = copy(description = cardTranslator.translatedFor(id, description))
         return repo.toDiscoveryRepoUi(
             isInstalled = installedById[id].orEmpty().any { it.isReallyInstalled() },
             isUpdateAvailable = installedById[id].orEmpty().any { it.hasActualUpdate() },
@@ -333,87 +403,7 @@ class FeedViewModel(
         )
     }
 
-    private fun translateVisibleDescriptions() {
-        descriptionTranslationJob?.cancel()
-        descriptionTranslationJob =
-            viewModelScope.launch {
-                val target = autoTranslateTarget() ?: return@launch
-                val pending =
-                    feedRepos.filter { repo ->
-                        !repo.description.isNullOrBlank() && repo.id !in translatedDescriptions
-                    }
-                if (pending.isEmpty()) return@launch
-                val semaphore = Semaphore(MAX_CONCURRENT_TRANSLATIONS)
-                val translated =
-                    coroutineScope {
-                        pending
-                            .map { repo ->
-                                async {
-                                    semaphore.withPermit {
-                                        repo.id to translateDescription(repo.description.orEmpty(), target)
-                                    }
-                                }
-                            }.awaitAll()
-                    }
-                var changed = false
-                translated.forEach { (id, text) ->
-                    if (text != null) {
-                        translatedDescriptions[id] = text
-                        changed = true
-                    }
-                }
-                if (changed) rebuild()
-            }
-    }
-
-    private suspend fun translateDescription(
-        text: String,
-        targetLanguage: String,
-    ): String? =
-        try {
-            translationRepository.translate(text = text, targetLanguage = targetLanguage).translatedText
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logger.warn("Description translation failed for one card: ${e.message}")
-            null
-        }
-
-    private suspend fun autoTranslateTarget(): String? =
-        try {
-            if (!tweaksRepository.getAutoTranslateEnabled().first()) {
-                null
-            } else {
-                val explicitTarget = tweaksRepository.getAutoTranslateTargetLang().first()
-                val appLanguage = tweaksRepository.getAppLanguage().first()
-                val deviceLanguage = translationRepository.getDeviceLanguageCode()
-                sequenceOf(explicitTarget, appLanguage, deviceLanguage)
-                    .mapNotNull { it?.trim() }
-                    .firstOrNull { it.isNotEmpty() }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            logger.debug("Description auto-translate skipped: could not read the settings (${t.message})")
-            null
-        }
-
-    private fun observeAutoTranslateSetting() {
-        viewModelScope.launch {
-            tweaksRepository.getAutoTranslateEnabled().distinctUntilChanged().collect { enabled ->
-                if (enabled) {
-                    translateVisibleDescriptions()
-                } else {
-                    descriptionTranslationJob?.cancel()
-                    if (translatedDescriptions.isNotEmpty()) {
-                        translatedDescriptions.clear()
-                        rebuild()
-                    }
-                }
-            }
-        }
-    }
-
+    @OptIn(ExperimentalTime::class)
     private fun observeBrowseFilter() {
         viewModelScope.launch {
             browseFilterStore.platform.collect { p ->
@@ -432,7 +422,7 @@ class FeedViewModel(
                     _state.update { it.copy(selectedCategory = c) }
                     _events.send(FeedEvent.OnScrollToTop)
                     rebuild()
-                    translateVisibleDescriptions()
+                    cardTranslator.translateVisible()
                 }
             }
         }
@@ -521,10 +511,10 @@ class FeedViewModel(
         super.onCleared()
         loadJob?.cancel()
         pageJob?.cancel()
-        descriptionTranslationJob?.cancel()
+        mixinJob?.cancel()
     }
 
     private companion object {
-        const val MAX_CONCURRENT_TRANSLATIONS = 4
+        const val GITLAB_MIXIN_INTERVAL = 5
     }
 }

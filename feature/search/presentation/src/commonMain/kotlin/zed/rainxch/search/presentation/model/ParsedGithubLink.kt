@@ -4,4 +4,5 @@ data class ParsedGithubLink(
     val owner: String,
     val repo: String,
     val fullUrl: String,
+    val sourceHost: String? = null,
 )

@@ -186,6 +186,47 @@ class ExternalImportViewModel(
                     _events.send(ExternalImportEvent.NavigateBackAndOpenManualLink)
                 }
             }
+
+            ExternalImportAction.OnBatchConfirmRequest -> {
+                val eligible = batchEligibleCards()
+                _state.update { it.copy(batchConfirmCount = eligible.size) }
+            }
+
+            ExternalImportAction.OnBatchConfirmDismiss -> {
+                _state.update { it.copy(batchConfirmCount = null) }
+            }
+
+            ExternalImportAction.OnBatchConfirmConfirmed -> {
+                _state.update { it.copy(batchConfirmCount = null) }
+                batchConfirm()
+            }
+
+            is ExternalImportAction.OnBlacklistSuggestion -> {
+                blacklistSuggestion(action.packageName, action.suggestion)
+            }
+
+            ExternalImportAction.OnShowBlacklist -> {
+                viewModelScope.launch {
+                    val entries =
+                        runCatching { externalImportRepository.observeBlacklist().first() }
+                            .getOrDefault(emptyList())
+                    _state.update { it.copy(blacklistEntries = entries.toImmutableList()) }
+                }
+            }
+
+            ExternalImportAction.OnDismissBlacklist -> {
+                _state.update { it.copy(blacklistEntries = null) }
+            }
+
+            is ExternalImportAction.OnRestoreBlacklistEntry -> {
+                viewModelScope.launch {
+                    runCatching { externalImportRepository.removeBlacklistEntry(action.entry) }
+                    val entries =
+                        runCatching { externalImportRepository.observeBlacklist().first() }
+                            .getOrDefault(emptyList())
+                    _state.update { it.copy(blacklistEntries = entries.toImmutableList()) }
+                }
+            }
         }
     }
 
@@ -228,13 +269,17 @@ class ExternalImportViewModel(
                     _state.update {
                         it.copy(
                             phase = ImportPhase.Scanning,
+                            scanChecked = 0,
+                            scanTotal = 0,
                             errorMessage = null,
                             scanStartedAtMs = System.currentTimeMillis(),
                             isSkipAvailable = false,
                         )
                     }
 
-                    externalImportRepository.runFullScan(includeUnverified = true)
+                    externalImportRepository.runFullScan(includeUnverified = true) { checked, total ->
+                        _state.update { it.copy(scanChecked = checked, scanTotal = total) }
+                    }
 
                     val candidates = externalImportRepository.pendingCandidatesFlow().first()
                     candidatesByPackage = candidates.associateBy { it.packageName }
@@ -368,6 +413,8 @@ class ExternalImportViewModel(
         val preselected =
             if (top != null && top.confidence in PRESELECT_MIN..PRESELECT_MAX) top.toUi() else null
 
+        val conflict =
+            top?.takeIf { repoClaimKey(it.owner, it.repo, it.sourceHost) in autoClaimedRepos }
         return CandidateUi(
             packageName = candidate.packageName,
             appLabel = candidate.appLabel,
@@ -375,6 +422,7 @@ class ExternalImportViewModel(
             installerLabel = candidate.installerKind.toUiLabel(),
             suggestions = suggestionsDomain.take(3).map { it.toUi() }.toImmutableList(),
             preselectedSuggestion = preselected,
+            conflictRepo = conflict?.let { "${it.owner}/${it.repo}" },
         )
     }
 
@@ -410,6 +458,9 @@ class ExternalImportViewModel(
                         when (val src = parsed.source) {
                             RepositorySource.GitHub -> null
                             is RepositorySource.Forgejo -> src.host
+                            is RepositorySource.GitLab -> src.host
+                            is RepositorySource.GitCode -> src.host
+                            is RepositorySource.Gitee -> src.host
                         }
                     _state.update {
                         if (it.activeSearchPackage != packageName) {
@@ -816,13 +867,116 @@ class ExternalImportViewModel(
         }
     }
 
+    private val autoClaimedRepos = mutableSetOf<String>()
+
+    private fun repoClaimKey(
+        owner: String,
+        repo: String,
+        sourceHost: String?,
+    ): String = "${sourceHost ?: "github"}|${owner.lowercase()}/${repo.lowercase()}"
+
+    // Match: batch confirm only cards whose top suggestion is confident and
+    // clearly ahead of the runner-up; the rest stay for one-by-one review.
+    private fun batchEligibleCards(): List<Pair<CandidateUi, RepoSuggestionUi>> =
+        _state.value.cards.mapNotNull { card ->
+            val sorted = card.suggestions.sortedByDescending { it.confidence }
+            val top = sorted.firstOrNull() ?: return@mapNotNull null
+            val second = sorted.getOrNull(1)?.confidence ?: 0.0
+            if (top.confidence >= BATCH_MIN_CONFIDENCE &&
+                top.confidence - second >= BATCH_CLEAR_MARGIN &&
+                card.conflictRepo == null
+            ) {
+                card to top
+            } else {
+                null
+            }
+        }
+
+    private fun batchConfirm() {
+        val eligible = batchEligibleCards()
+        if (eligible.isEmpty()) return
+        viewModelScope.launch {
+            var linkedCount = 0
+            eligible.forEach { (card, suggestion) ->
+                val candidate = candidatesByPackage[card.packageName] ?: return@forEach
+                val ok =
+                    materializeAndMark(
+                        candidate,
+                        suggestion.owner,
+                        suggestion.repo,
+                        "manual-batch",
+                        suggestion.sourceHost,
+                    )
+                if (ok) linkedCount++
+            }
+            val linkedPackages =
+                eligible.map { it.first.packageName }.toSet()
+            _state.update { state ->
+                val kept =
+                    state.cards
+                        .filterNot { it.packageName in linkedPackages }
+                        .toImmutableList()
+                state.copy(
+                    cards = kept,
+                    manuallyLinked = state.manuallyLinked + linkedCount,
+                    phase = if (kept.isEmpty()) ImportPhase.Done else state.phase,
+                    showCompletionToast = kept.isEmpty(),
+                )
+            }
+        }
+    }
+
+    private fun blacklistSuggestion(
+        packageName: String,
+        suggestion: RepoSuggestionUi,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                externalImportRepository.blacklistRepo(
+                    packageName,
+                    suggestion.owner,
+                    suggestion.repo,
+                    suggestion.sourceHost,
+                )
+            }
+            _state.update { state ->
+                state.copy(
+                    cards =
+                        state.cards
+                            .map { card ->
+                                if (card.packageName != packageName) {
+                                    card
+                                } else {
+                                    val kept =
+                                        card.suggestions.filterNot {
+                                            it.owner == suggestion.owner && it.repo == suggestion.repo
+                                        }
+                                    card.copy(
+                                        suggestions = kept.toImmutableList(),
+                                        preselectedSuggestion =
+                                            card.preselectedSuggestion?.takeIf {
+                                                it.owner != suggestion.owner || it.repo != suggestion.repo
+                                            },
+                                    )
+                                }
+                            }.toImmutableList(),
+                )
+            }
+        }
+    }
+
     private suspend fun autoMaterialize(matches: List<RepoMatchResult>): List<String> {
         val linked = mutableListOf<String>()
+        autoClaimedRepos.clear()
         val hadInstalledRow = mutableMapOf<String, Boolean>()
         val preSnapshots = mutableMapOf<String, ExternalDecisionSnapshot?>()
         matches.forEach { result ->
             val top = result.topSuggestion ?: return@forEach
             if (top.confidence < AUTO_LINK_THRESHOLD) return@forEach
+            // Match: one repo auto-links to one installed app only. A second
+            // app claiming the same repo stays in review marked as conflict.
+            val claimKey = repoClaimKey(top.owner, top.repo, top.sourceHost)
+            if (claimKey in autoClaimedRepos) return@forEach
             val candidate = candidatesByPackage[result.packageName] ?: return@forEach
 
             val snapshotResult =
@@ -851,6 +1005,7 @@ class ExternalImportViewModel(
                     sourceHost = top.sourceHost,
                 )
             if (ok) {
+                autoClaimedRepos += claimKey
                 linked += result.packageName
                 hadInstalledRow[result.packageName] = pre
                 preSnapshots[result.packageName] = preSnapshot
@@ -964,6 +1119,9 @@ class ExternalImportViewModel(
                     RepoMatchSource.MANUAL -> SuggestionSource.MANUAL
                     RepoMatchSource.FORGEJO_SEARCH -> SuggestionSource.SEARCH
                     RepoMatchSource.GITHUB_SEARCH -> SuggestionSource.SEARCH
+                    RepoMatchSource.GITLAB_SEARCH -> SuggestionSource.SEARCH
+                    RepoMatchSource.GITCODE_SEARCH -> SuggestionSource.SEARCH
+                    RepoMatchSource.GITEE_SEARCH -> SuggestionSource.SEARCH
                     RepoMatchSource.STARRED -> SuggestionSource.STARRED
                 },
             stars = stars,
@@ -995,6 +1153,8 @@ class ExternalImportViewModel(
 
     companion object {
         private const val AUTO_LINK_THRESHOLD = 0.85
+        private const val BATCH_MIN_CONFIDENCE = 0.65
+        private const val BATCH_CLEAR_MARGIN = 0.15
         private const val PRESELECT_MIN = 0.5
         private const val PRESELECT_MAX = 0.85
 

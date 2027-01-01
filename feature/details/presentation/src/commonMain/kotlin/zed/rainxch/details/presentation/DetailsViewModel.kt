@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -28,6 +27,7 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format
@@ -41,17 +41,24 @@ import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.account.github.GithubRelease
 import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
+import zed.rainxch.core.domain.model.account.github.GithubUser
+import zed.rainxch.core.domain.model.account.github.RepoSeedCache
 import zed.rainxch.core.domain.model.account.github.isEffectivelyPreRelease
 import zed.rainxch.core.domain.model.apk.ApkPackageInfo
+import zed.rainxch.core.domain.model.error.ForgeAuthException
+import zed.rainxch.core.domain.model.error.ForgeNotFoundException
+import zed.rainxch.core.domain.model.error.ForgeRateLimitException
 import zed.rainxch.core.domain.model.error.RateLimitException
 import zed.rainxch.core.domain.model.error.RefreshError
 import zed.rainxch.core.domain.model.error.RefreshException
+import zed.rainxch.core.domain.model.error.StarUpdateException
 import zed.rainxch.core.domain.model.installation.DeviceApp
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.InstallerType
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.domain.model.repository.FavoriteRepo
+import zed.rainxch.core.domain.model.repository.RepositorySource
 import zed.rainxch.core.domain.model.system.Platform
 import zed.rainxch.core.domain.network.Downloader
 import zed.rainxch.core.domain.repository.ExternalImportRepository
@@ -77,6 +84,7 @@ import zed.rainxch.core.domain.utils.AssetFilter
 import zed.rainxch.core.domain.utils.AssetOwnership
 import zed.rainxch.core.domain.utils.AssetVariant
 import zed.rainxch.core.domain.utils.ReleaseLines
+import zed.rainxch.core.domain.utils.RepositoryUrlParser
 import zed.rainxch.core.domain.utils.VersionMath
 import zed.rainxch.core.domain.utils.platforms
 import zed.rainxch.core.domain.utils.toDiscoveryPlatform
@@ -105,6 +113,8 @@ import zed.rainxch.details.presentation.model.SupportedLanguages
 import zed.rainxch.details.presentation.model.TranslationState
 import zed.rainxch.details.presentation.utils.autoTranslateTargetLanguage
 import zed.rainxch.details.presentation.utils.shouldAutoTranslate
+import zed.rainxch.details.presentation.utils.shouldAutoTranslateDescription
+import zed.rainxch.details.presentation.utils.shouldRetryDescriptionTranslation
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.added_to_favourites
 import zed.rainxch.githubstore.core.presentation.res.app_linked_success
@@ -125,6 +135,12 @@ import zed.rainxch.githubstore.core.presentation.res.rate_limit_exceeded_signin_
 import zed.rainxch.githubstore.core.presentation.res.releases_unavailable_temporarily
 import zed.rainxch.githubstore.core.presentation.res.removed_from_favourites
 import zed.rainxch.githubstore.core.presentation.res.star_added
+import zed.rainxch.githubstore.core.presentation.res.star_failed_auth
+import zed.rainxch.githubstore.core.presentation.res.star_failed_network
+import zed.rainxch.githubstore.core.presentation.res.star_failed_not_found
+import zed.rainxch.githubstore.core.presentation.res.star_failed_permission
+import zed.rainxch.githubstore.core.presentation.res.star_failed_rate_limited
+import zed.rainxch.githubstore.core.presentation.res.star_failed_server
 import zed.rainxch.githubstore.core.presentation.res.star_removed
 import zed.rainxch.githubstore.core.presentation.res.star_sign_in_required
 import zed.rainxch.githubstore.core.presentation.res.translation_failed
@@ -190,12 +206,55 @@ class DetailsViewModel(
     private var aboutTranslationJob: Job? = null
     private var whatsNewTranslationJob: Job? = null
     private var descriptionTranslationJob: Job? = null
+    private var descriptionAttemptKey: String? = null
+    private var descriptionAttempts: Int = 0
 
     // Set once the user picks a release, asset, channel or installed app; an update check then
     // leaves the selection where they put it.
     private var hasUserPickedRelease = false
 
-    private val _state = MutableStateFlow(RawDetailsState(devicePlatform = platform.toDiscoveryPlatform()))
+    // Seed from the tapped card (or owner/repo params) so the first frame
+    // is the header, not a black spinner. The loaded repository replaces
+    // it in place.
+    private val seedRepository: GithubRepoSummary? =
+        RepoSeedCache.get(repositoryId, ownerParam, repoParam, sourceHostParam)
+            ?: if (ownerParam.isNotEmpty() && repoParam.isNotEmpty()) {
+                val host = sourceHostParam ?: "github.com"
+                GithubRepoSummary(
+                    id = repositoryId,
+                    name = repoParam,
+                    fullName = "$ownerParam/$repoParam",
+                    owner =
+                        GithubUser(
+                            id = 0L,
+                            login = ownerParam,
+                            avatarUrl = "https://$host/$ownerParam.png",
+                            htmlUrl = "https://$host/$ownerParam",
+                        ),
+                    description = null,
+                    defaultBranch = "main",
+                    htmlUrl = "https://$host/$ownerParam/$repoParam",
+                    stargazersCount = 0,
+                    forksCount = 0,
+                    language = null,
+                    topics = null,
+                    releasesUrl = "",
+                    updatedAt = "",
+                    sourceHost = sourceHostParam,
+                )
+            } else {
+                null
+            }
+
+    private val _state =
+        MutableStateFlow(
+            RawDetailsState(
+                devicePlatform = platform.toDiscoveryPlatform(),
+                isLoading = seedRepository == null,
+                isLoadingReleases = seedRepository != null,
+                repository = seedRepository,
+            ),
+        )
     val state: StateFlow<DetailsState> =
         _state
             .onStart {
@@ -212,7 +271,12 @@ class DetailsViewModel(
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(5000),
-                DetailsState(),
+                DetailsState(
+                    isLoading = seedRepository == null,
+                    isLoadingReleases = seedRepository != null,
+                    repository = seedRepository,
+                    originalDescription = seedRepository?.description,
+                ),
             )
 
     private val _events = Channel<DetailsEvent>(capacity = Channel.BUFFERED)
@@ -225,24 +289,86 @@ class DetailsViewModel(
     init {
         observeOrchestratorForDisplay()
         observeAutoTranslateSetting()
+        observeDescriptionTranslation()
+    }
+
+    // State driven description trigger. Load branches set the repository,
+    // reset translation state and fire maybeAutoTranslate in an order that
+    // raced on AtomGit details, leaving the English description raw even
+    // after the setting emission fix. Watching the raw state re-evaluates
+    // the decision after every repository or translation change, with a
+    // bounded attempt count so a failing provider cannot loop.
+    private fun observeDescriptionTranslation() {
+        viewModelScope.launch {
+            _state
+                .map { state ->
+                    Triple(
+                        state.repository?.id,
+                        state.repository?.description,
+                        state.descriptionTranslation.isTranslating to
+                            state.descriptionTranslation.translatedText,
+                    )
+                }.distinctUntilChanged()
+                .collect { (repoId, description, translation) ->
+                    val (isTranslating, translatedText) = translation
+                    val key = "$repoId|${description.orEmpty()}"
+                    if (key != descriptionAttemptKey) {
+                        descriptionAttemptKey = key
+                        descriptionAttempts = 0
+                    }
+                    if (
+                        shouldRetryDescriptionTranslation(
+                            description = description,
+                            isTranslating = isTranslating,
+                            translatedText = translatedText,
+                            attempts = descriptionAttempts,
+                        )
+                    ) {
+                        logger.debug(
+                            "DetailsAutoTranslate: state trigger repoId=$repoId " +
+                                "attempt=${descriptionAttempts + 1} " +
+                                "description=${description?.take(40)}",
+                        )
+                        maybeAutoTranslate(
+                            readmeBody = null,
+                            releaseDescription = _state.value.selectedRelease?.description,
+                        )
+                    }
+                }
+        }
     }
 
     private fun observeAutoTranslateSetting() {
         viewModelScope.launch {
+            // No drop(1) here. Dropping the first emission ate the initial
+            // enabled=true, and the load-time maybeAutoTranslate calls can
+            // read the setting before it settles, so detail descriptions
+            // never translated while search cards (which do not drop) did.
+            // Re-triggers are deduped by alreadyTranslated in maybeAutoTranslate.
             tweaksRepository
                 .getAutoTranslateEnabled()
                 .distinctUntilChanged()
-                .drop(1)
-                .collect { enabled ->
-                    aboutTranslationJob?.cancel()
-                    whatsNewTranslationJob?.cancel()
-                    descriptionTranslationJob?.cancel()
+                .collect { rawEnabled ->
+                    // Same unsettled default guard as the card surfaces: a
+                    // false emission that contradicts the settled read must
+                    // not cancel jobs and clear translation state.
+                    // The latch in the repository makes the settled
+                    // read authoritative; an unsettled false emission
+                    // never disables on its own.
+                    val enabled = rawEnabled || tweaksRepository.getAutoTranslateEnabledValue()
+                    logger.debug(
+                        "DetailsAutoTranslate: setting raw=$rawEnabled enabled=$enabled",
+                    )
                     if (enabled) {
                         maybeAutoTranslate(
                             readmeBody = _state.value.readmeMarkdown,
                             releaseDescription = _state.value.selectedRelease?.description,
                         )
                     } else {
+                        aboutTranslationJob?.cancel()
+                        whatsNewTranslationJob?.cancel()
+                        descriptionTranslationJob?.cancel()
+                        descriptionAttempts = 0
                         _state.update {
                             it.copy(
                                 aboutTranslation = TranslationState(),
@@ -323,6 +449,14 @@ class DetailsViewModel(
                                         packageName = app.packageName,
                                         repoOwner = repo.owner.login,
                                         repoName = repo.name,
+                                        repoDescription = repo.description,
+                                        installedVersionName = app.versionName,
+                                        releaseTags =
+                                            _state.value.allReleases.map { it.tagName },
+                                        assetNames =
+                                            _state.value.allReleases.flatMap { release ->
+                                                release.assets.map { it.name }
+                                            },
                                     )
                             }.filter { it.second >= RepoMatchScoring.REVERSE_CONFIDENT_THRESHOLD }
                             .sortedByDescending { it.second }
@@ -692,6 +826,60 @@ class DetailsViewModel(
                         updateState = { ts -> _state.update { it.copy(whatsNewTranslation = ts) } },
                         getCurrentState = { _state.value.whatsNewTranslation },
                     )
+            }
+
+            DetailsAction.ToggleDescriptionTranslation -> {
+                // Manual fallback beside the header description. Auto
+                // translate stays primary; this covers the cases it misses.
+                // The result lives in the same descriptionTranslation state
+                // the mapper renders from, so refresh and auto emissions
+                // cannot overwrite it with the original.
+                val current = _state.value.descriptionTranslation
+                val original = _state.value.repository?.description
+                if (current.isTranslating) {
+                    // Already in flight; the chip is disabled meanwhile.
+                } else if (current.translatedText != null) {
+                    logger.debug(
+                        "DetailsAutoTranslate: description toggle " +
+                            "showOriginal=${current.isShowingTranslation} " +
+                            "hasTranslation=true",
+                    )
+                    _state.update {
+                        it.copy(
+                            descriptionTranslation =
+                                current.copy(
+                                    isShowingTranslation = !current.isShowingTranslation,
+                                ),
+                        )
+                    }
+                } else if (!original.isNullOrBlank()) {
+                    viewModelScope.launch {
+                        val target =
+                            autoTranslateTargetLanguage(
+                                explicitTarget =
+                                    tweaksRepository.getAutoTranslateTargetLangValue(),
+                                appLanguage = tweaksRepository.getAppLanguageValue(),
+                                deviceLanguage =
+                                    translationRepository.getDeviceLanguageCode(),
+                            ) ?: return@launch
+                        logger.debug(
+                            "DetailsAutoTranslate: manual description translate target=$target",
+                        )
+                        descriptionTranslationJob?.cancel()
+                        descriptionTranslationJob =
+                            translateContent(
+                                text = original,
+                                targetLanguageCode = target,
+                                updateState = { ts ->
+                                    _state.update { it.copy(descriptionTranslation = ts) }
+                                },
+                                getCurrentState = { _state.value.descriptionTranslation },
+                                notifyFailure = true,
+                                skipSameLanguage = false,
+                                label = "description",
+                            )
+                    }
+                }
             }
 
             DetailsAction.ToggleAboutTranslation -> {
@@ -1157,14 +1345,24 @@ class DetailsViewModel(
         if (_state.value.isRetryingReleases) return
         viewModelScope.launch {
             val prevCategory = _state.value.selectedReleaseCategory
-            _state.update { it.copy(isRetryingReleases = true, releasesLoadFailed = false) }
+            _state.update {
+                it.copy(
+                    isRetryingReleases = true,
+                    releasesLoadFailed = false,
+                    releasesRateLimited = false,
+                    releasesTokenHint = false,
+                    releasesRetryAfterSeconds = null,
+                    releasesAuthFailed = false,
+                    releasesNotFound = false,
+                )
+            }
             try {
                 val releases =
                     detailsRepository.getAllReleases(
                         owner = repo.owner.login,
                         repo = repo.name,
                         defaultBranch = repo.defaultBranch,
-                        sourceHost = sourceHostParam,
+                        sourceHost = repo.sourceHost ?: sourceHostParam,
                     )
 
                 val deviceBuildIds = deviceBuildReleaseIds(releases)
@@ -1217,13 +1415,49 @@ class DetailsViewModel(
                 maybeAutoTranslate(readmeBody = null, releaseDescription = selected?.description)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: RateLimitException) {
+            } catch (e: ForgeRateLimitException) {
                 _state.update {
-                    it.copy(isRetryingReleases = false, releasesLoadFailed = true)
+                    it.copy(
+                        isRetryingReleases = false,
+                        releasesLoadFailed = true,
+                        releasesRateLimited = true,
+                        releasesTokenHint = !e.tokenStored,
+                        releasesRetryAfterSeconds = e.retryAfterSeconds,
+                    )
+                }
+            } catch (_: RateLimitException) {
+                val signedIn = userSessionRepository.isCurrentlyUserLoggedIn()
+                _state.update {
+                    it.copy(
+                        isRetryingReleases = false,
+                        releasesLoadFailed = true,
+                        releasesRateLimited = true,
+                        releasesTokenHint = !signedIn,
+                    )
+                }
+            } catch (_: ForgeAuthException) {
+                _state.update {
+                    it.copy(isRetryingReleases = false, releasesLoadFailed = true, releasesAuthFailed = true)
+                }
+            } catch (_: ForgeNotFoundException) {
+                _state.update {
+                    it.copy(isRetryingReleases = false, releasesLoadFailed = true, releasesNotFound = true)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
+                val message = t.message.orEmpty()
+                if (message.contains("HTTP 404") || message.contains("HTTP 401")) {
+                    _state.update {
+                        it.copy(
+                            isRetryingReleases = false,
+                            releasesLoadFailed = true,
+                            releasesNotFound = message.contains("HTTP 404"),
+                            releasesAuthFailed = message.contains("HTTP 401"),
+                        )
+                    }
+                    return@launch
+                }
                 logger.warn("Retry failed to load releases: ${t.message}")
                 viewModelScope.launch {
                     _events.send(
@@ -1876,8 +2110,21 @@ class DetailsViewModel(
                     runCatching { starredRepository.syncStarredRepos(forceRefresh = true) }
                 }.onFailure { e ->
                     _state.update { it.copy(isStarred = !target) }
+                    val message =
+                        when (e) {
+                            is StarUpdateException.AuthRequired -> Res.string.star_failed_auth
+                            is StarUpdateException.PermissionDenied -> Res.string.star_failed_permission
+                            is StarUpdateException.RateLimited -> Res.string.star_failed_rate_limited
+                            is StarUpdateException.NotFound -> Res.string.star_failed_not_found
+                            is StarUpdateException.Server -> Res.string.star_failed_server
+                            is StarUpdateException.Network -> Res.string.star_failed_network
+                            else -> null
+                        }
                     _events.send(
-                        DetailsEvent.OnMessage(e.toUserMessage(Res.string.failed_to_load)),
+                        DetailsEvent.OnMessage(
+                            message?.let { getString(it) }
+                                ?: e.toUserMessage(Res.string.failed_to_load),
+                        ),
                     )
                 }
         }
@@ -2282,6 +2529,8 @@ class DetailsViewModel(
                         downloadProgressPercent = entry.progressPercent,
                         downloadedBytes = entry.bytesDownloaded,
                         totalBytes = entry.totalBytes ?: current.totalBytes,
+                        downloadSpeedBps = entry.speedBytesPerSecond,
+                        downloadEtaSeconds = entry.etaSeconds,
                     )
                 }
 
@@ -2291,6 +2540,8 @@ class DetailsViewModel(
                         downloadProgressPercent = entry.progressPercent,
                         downloadedBytes = entry.bytesDownloaded,
                         totalBytes = entry.totalBytes ?: current.totalBytes,
+                        downloadSpeedBps = entry.speedBytesPerSecond,
+                        downloadEtaSeconds = entry.etaSeconds,
                     )
                 }
 
@@ -2358,6 +2609,8 @@ class DetailsViewModel(
                         downloadProgressPercent = entry.progressPercent,
                         downloadedBytes = entry.bytesDownloaded,
                         totalBytes = entry.totalBytes ?: sizeBytes,
+                        downloadSpeedBps = entry.speedBytesPerSecond,
+                        downloadEtaSeconds = entry.etaSeconds,
                     )
 
                 when (entry.stage) {
@@ -2900,13 +3153,111 @@ class DetailsViewModel(
         viewModelScope.launch {
             try {
                 rateLimited.set(false)
+                val waitAll = tweaksRepository.getDetailsWaitAll().first()
 
-                _state.value = _state.value.copy(isLoading = true, errorMessage = null)
+                _state.value =
+                    _state.value.copy(
+                        isLoading = waitAll || _state.value.repository == null,
+                        isLoadingReleases = true,
+                        errorMessage = null,
+                    )
 
-                val syncResult = syncInstalledAppsUseCase()
-                if (syncResult.isFailure) {
-                    logger.warn("Sync had issues but continuing: ${syncResult.exceptionOrNull()?.message}")
+                val releasesRateLimit =
+                    java.util.concurrent.atomic
+                        .AtomicReference<ForgeRateLimitException?>(null)
+                val releasesFailure =
+                    java.util.concurrent.atomic
+                        .AtomicReference<Throwable?>(null)
+
+                suspend fun fetchReleasesTriple(
+                    fetchOwner: String,
+                    fetchName: String,
+                    fetchBranch: String,
+                    fetchHost: String?,
+                ): Triple<List<GithubRelease>, Boolean, Boolean> {
+                    val cachedReleases =
+                        detailsRepository.getCachedReleases(
+                            owner = fetchOwner,
+                            repo = fetchName,
+                            sourceHost = fetchHost,
+                        )
+                    if (cachedReleases != null) {
+                        return Triple(cachedReleases.releases, false, true)
+                    }
+                    return try {
+                        Triple(
+                            detailsRepository.getAllReleases(
+                                owner = fetchOwner,
+                                repo = fetchName,
+                                defaultBranch = fetchBranch,
+                                sourceHost = fetchHost,
+                            ),
+                            false,
+                            false,
+                        )
+                    } catch (e: ForgeRateLimitException) {
+                        releasesRateLimit.set(e)
+                        releasesFailure.set(e)
+                        rateLimited.set(true)
+                        Triple(emptyList(), true, false)
+                    } catch (e: ForgeAuthException) {
+                        releasesFailure.set(e)
+                        rateLimited.set(true)
+                        Triple(emptyList(), true, false)
+                    } catch (e: ForgeNotFoundException) {
+                        releasesFailure.set(e)
+                        rateLimited.set(true)
+                        Triple(emptyList(), true, false)
+                    } catch (_: RateLimitException) {
+                        rateLimited.set(true)
+                        releasesRateLimit.set(
+                            ForgeRateLimitException(
+                                host = "github.com",
+                                tokenStored = userSessionRepository.isCurrentlyUserLoggedIn(),
+                            ),
+                        )
+                        Triple(emptyList(), true, false)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        val message = t.message.orEmpty()
+                        if (message.contains("HTTP 404")) {
+                            releasesFailure.set(ForgeNotFoundException("github.com"))
+                            rateLimited.set(true)
+                        } else if (message.contains("HTTP 401")) {
+                            releasesFailure.set(ForgeAuthException("github.com"))
+                            rateLimited.set(true)
+                        }
+                        logger.warn("Failed to load releases: ${t.message}")
+                        Triple(emptyList(), true, false)
+                    }
                 }
+
+                // Releases start beside the repository load when the
+                // entry already carries owner/repo, instead of after it.
+                val earlyReleasesDeferred =
+                    if (ownerParam.isNotEmpty() && repoParam.isNotEmpty()) {
+                        async {
+                            fetchReleasesTriple(
+                                ownerParam,
+                                repoParam,
+                                seedRepository?.defaultBranch ?: "main",
+                                sourceHostParam ?: seedRepository?.sourceHost,
+                            )
+                        }
+                    } else {
+                        null
+                    }
+
+                // Sync runs beside the repository load instead of ahead of
+                // it; only the installed-app pick below waits for it.
+                val syncDeferred =
+                    async {
+                        val syncResult = syncInstalledAppsUseCase()
+                        if (syncResult.isFailure) {
+                            logger.warn("Sync had issues but continuing: ${syncResult.exceptionOrNull()?.message}")
+                        }
+                    }
 
                 val repo =
                     when {
@@ -2963,61 +3314,61 @@ class DetailsViewModel(
                             false
                         }
                     }
-                val isFavorite = isFavoriteDeferred.await()
-                val isStarred = isStarredDeferred.await()
+                // Favourite/star state fills in when it lands; it must
+                // not hold the header off screen.
+                launch {
+                    val isFavorite = isFavoriteDeferred.await()
+                    if (isFavorite != null) {
+                        _state.value = _state.value.copy(isFavourite = isFavorite)
+                    }
+                }
+                launch {
+                    val isStarred = isStarredDeferred.await()
+                    if (isStarred != null) {
+                        _state.value = _state.value.copy(isStarred = isStarred)
+                    }
+                }
 
                 val owner = repo.owner.login
                 val name = repo.name
 
+                // Entry points that open Details without a source host still carry the
+                // real web URL on the loaded repo, so recover the host from it instead
+                // of falling back to the backend/GitHub path for a GitLab or Forgejo repo.
+                val effectiveSourceHost = resolveSourceHost(repo)
+
                 descriptionTranslationJob?.cancel()
+                // Progressive first paint: the header (name, description,
+                // stars, avatar) shows as soon as the repository lands.
+                // Releases, README, stats and profile fill in below as
+                // each request finishes instead of gating the whole page
+                // on the slowest one, which on a direct connection left
+                // a spinner up for the full round trip of every call.
                 _state.value =
                     _state.value.copy(
+                        isLoading = waitAll,
+                        isLoadingReleases = true,
                         repository = repo,
                         descriptionTranslation = TranslationState(),
-                        isFavourite = isFavorite == true,
-                        isStarred = isStarred == true,
                     )
+                // Translate the description as soon as the repository is in
+                // state. Waiting for releases/readme left AtomGit and
+                // GitLab details untranslated whenever those loads were
+                // slow, empty, or rate limited.
+                maybeAutoTranslate(readmeBody = null, releaseDescription = null)
 
                 val allReleasesDeferred =
-                    async {
-                        val cachedReleases =
-                            detailsRepository.getCachedReleases(
-                                owner = owner,
-                                repo = name,
-                                sourceHost = sourceHostParam,
-                            )
-                        if (cachedReleases != null) {
-                            return@async Triple(cachedReleases.releases, false, true)
+                    earlyReleasesDeferred
+                        ?: async {
+                            fetchReleasesTriple(owner, name, repo.defaultBranch, effectiveSourceHost)
                         }
-                        try {
-                            Triple(
-                                detailsRepository.getAllReleases(
-                                    owner = owner,
-                                    repo = name,
-                                    defaultBranch = repo.defaultBranch,
-                                    sourceHost = sourceHostParam,
-                                ),
-                                false,
-                                false,
-                            )
-                        } catch (_: RateLimitException) {
-                            rateLimited.set(true)
-                            Triple(emptyList<GithubRelease>(), true, false)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (t: Throwable) {
-                            logger.warn("Failed to load releases: ${t.message}")
-                            Triple(emptyList<GithubRelease>(), true, false)
-                        }
-                    }
-
                 val statsDeferred =
                     async {
                         try {
                             detailsRepository.getRepoStats(
                                 owner = owner,
                                 repo = name,
-                                sourceHost = sourceHostParam,
+                                sourceHost = effectiveSourceHost,
                             )
                         } catch (_: RateLimitException) {
                             rateLimited.set(true)
@@ -3097,10 +3448,36 @@ class DetailsViewModel(
                 val isObtainiumEnabled = platform == Platform.ANDROID
                 val isAppManagerEnabled = platform == Platform.ANDROID
 
+                launch {
+                    val stats = statsDeferred.await()
+                    if (stats != null) {
+                        _state.value = _state.value.copy(stats = stats)
+                    }
+                }
+                launch {
+                    val readme = readmeDeferred.await()
+                    if (readme != null) {
+                        _state.value =
+                            _state.value.copy(
+                                readmeMarkdown = readme.first,
+                                readmeLanguage = readme.second,
+                            )
+                    }
+                }
+                launch {
+                    val userProfile = userProfileDeferred.await()
+                    if (userProfile != null) {
+                        _state.value = _state.value.copy(userProfile = userProfile)
+                    }
+                }
+
                 val (allReleases, releasesFailed, releasesFromCache) = allReleasesDeferred.await()
-                val stats = statsDeferred.await()
-                val readme = readmeDeferred.await()
-                val userProfile = userProfileDeferred.await()
+                if (waitAll) {
+                    statsDeferred.await()
+                    readmeDeferred.await()
+                    userProfileDeferred.await()
+                }
+                syncDeferred.await()
                 val allInstalledApps = installedAppsDeferred.await()
                 val installedApp =
                     packageNameParam
@@ -3108,13 +3485,22 @@ class DetailsViewModel(
                         ?.let { pkg -> allInstalledApps.firstOrNull { it.packageName == pkg } }
                         ?: pickPrimaryInstalledApp(allInstalledApps, null, emptyList())
 
-                if (rateLimited.get()) {
+                if (releasesFailed && rateLimited.get()) {
+                    val limit = releasesRateLimit.get()
+                    val failure = releasesFailure.get()
                     _state.value =
                         _state.value.copy(
                             isLoading = false,
+                            isLoadingReleases = false,
                             errorMessage = null,
                             releasesLoadFailed = true,
+                            releasesRateLimited = limit != null,
+                            releasesTokenHint = limit?.tokenStored == false,
+                            releasesRetryAfterSeconds = limit?.retryAfterSeconds,
+                            releasesAuthFailed = failure is ForgeAuthException,
+                            releasesNotFound = failure is ForgeNotFoundException,
                         )
+                    maybeAutoTranslate(readmeBody = null, releaseDescription = null)
                     return@launch
                 }
 
@@ -3171,27 +3557,42 @@ class DetailsViewModel(
 
                 val insights = computeReleaseInsights(allReleases, installedApp)
 
-                descriptionTranslationJob?.cancel()
+                // Keep an in-flight or finished description translation
+                // for this same repo; cancelling here raced the early
+                // auto-translate and left English descriptions as-is.
+                val keepDescriptionTranslation =
+                    _state.value.repository?.id == repo.id &&
+                        (
+                            _state.value.descriptionTranslation.isTranslating ||
+                                _state.value.descriptionTranslation.translatedText != null
+                        )
+                if (!keepDescriptionTranslation) {
+                    descriptionTranslationJob?.cancel()
+                }
                 _state.value =
                     _state.value.copy(
                         isLoading = false,
+                        isLoadingReleases = false,
                         errorMessage = null,
                         repository = repo,
-                        descriptionTranslation = TranslationState(),
+                        descriptionTranslation =
+                            if (keepDescriptionTranslation) {
+                                _state.value.descriptionTranslation
+                            } else {
+                                TranslationState()
+                            },
                         allReleases = allReleases,
                         releasePlatforms = platformsByRelease(allReleases),
                         deviceBuildReleaseIds = deviceBuildIds,
                         releaseLines = releaseLines(allReleases),
                         releasesLoadFailed = releasesFailed,
+                        releasesRateLimited = releasesRateLimit.get() != null,
+                        releasesTokenHint = releasesRateLimit.get()?.tokenStored == false,
                         isRetryingReleases = false,
                         selectedRelease = selectedRelease,
                         selectedReleaseCategory = resolvedCategory,
-                        stats = stats,
-                        readmeMarkdown = readme?.first,
-                        readmeLanguage = readme?.second,
                         installableAssets = installable,
                         primaryAsset = primary,
-                        userProfile = userProfile,
                         systemArchitecture = installer.detectSystemArchitecture(),
                         isObtainiumAvailable = isObtainiumAvailable,
                         isObtainiumEnabled = isObtainiumEnabled,
@@ -3214,7 +3615,7 @@ class DetailsViewModel(
                 observeInstalledApp(repo.id)
 
                 maybeAutoTranslate(
-                    readmeBody = readme?.first,
+                    readmeBody = _state.value.readmeMarkdown,
                     releaseDescription = selectedRelease?.description,
                 )
             } catch (e: RateLimitException) {
@@ -3236,6 +3637,7 @@ class DetailsViewModel(
                 _state.value =
                     _state.value.copy(
                         isLoading = false,
+                        isLoadingReleases = false,
                         errorMessage = message,
                     )
             } catch (e: CancellationException) {
@@ -3245,9 +3647,22 @@ class DetailsViewModel(
                 _state.value =
                     _state.value.copy(
                         isLoading = false,
+                        isLoadingReleases = false,
                         errorMessage = t.message ?: getString(Res.string.failed_to_load_details),
                     )
             }
+        }
+    }
+
+    private fun resolveSourceHost(repo: GithubRepoSummary): String? {
+        sourceHostParam?.let { return it }
+        val parsed = RepositoryUrlParser.parse(repo.htmlUrl) ?: return null
+        return when (val source = parsed.source) {
+            RepositorySource.GitHub -> null
+            is RepositorySource.Forgejo -> source.host
+            is RepositorySource.GitLab -> source.host
+            is RepositorySource.GitCode -> source.host
+            is RepositorySource.Gitee -> source.host
         }
     }
 
@@ -3379,6 +3794,9 @@ class DetailsViewModel(
                             repo
                         }
                     }
+                val refreshRateLimit =
+                    java.util.concurrent.atomic
+                        .AtomicReference<ForgeRateLimitException?>(null)
                 val releasesDeferred =
                     async {
                         try {
@@ -3386,11 +3804,22 @@ class DetailsViewModel(
                                 owner = owner,
                                 repo = name,
                                 defaultBranch = refreshed.defaultBranch,
-                                sourceHost = sourceHostParam,
+                                sourceHost = refreshed.sourceHost ?: sourceHostParam,
                                 bypassCache = true,
                                 allowStale = false,
                                 preferDirectSource = true,
                             )
+                        } catch (e: ForgeRateLimitException) {
+                            refreshRateLimit.set(e)
+                            null
+                        } catch (_: RateLimitException) {
+                            refreshRateLimit.set(
+                                ForgeRateLimitException(
+                                    host = "github.com",
+                                    tokenStored = userSessionRepository.isCurrentlyUserLoggedIn(),
+                                ),
+                            )
+                            null
                         } catch (e: CancellationException) {
                             throw e
                         } catch (t: Throwable) {
@@ -3425,7 +3854,22 @@ class DetailsViewModel(
                     (freshReleases?.let { current.withFreshReleases(it) } ?: current).copy(
                         isRefreshing = false,
                         repository = refreshed,
-                        releasesLoadFailed = freshReleases == null && current.releasesLoadFailed,
+                        releasesLoadFailed =
+                            freshReleases == null &&
+                                (current.releasesLoadFailed || refreshRateLimit.get() != null),
+                        releasesRateLimited =
+                            if (freshReleases != null) {
+                                false
+                            } else {
+                                refreshRateLimit.get() != null || current.releasesRateLimited
+                            },
+                        releasesTokenHint =
+                            if (freshReleases != null) {
+                                false
+                            } else {
+                                refreshRateLimit.get()?.tokenStored == false ||
+                                    current.releasesTokenHint
+                            },
                         stats = freshStats ?: current.stats,
                     )
                 }
@@ -3539,9 +3983,30 @@ class DetailsViewModel(
         readmeBody: String?,
         releaseDescription: String?,
     ) {
-        if (readmeBody.isNullOrBlank() && releaseDescription.isNullOrBlank()) return
+        // Description counts as translatable content on its own. GitLab and
+        // AtomGit details often have no README, and gating on readme plus
+        // release notes alone left their English descriptions untranslated
+        // while search cards translated fine.
+        if (readmeBody.isNullOrBlank() &&
+            releaseDescription.isNullOrBlank() &&
+            _state.value.repository
+                ?.description
+                .isNullOrBlank()
+        ) {
+            return
+        }
         viewModelScope.launch {
-            val target = autoTranslateTarget() ?: return@launch
+            val target = autoTranslateTarget()
+            if (target == null) {
+                logger.debug("DetailsAutoTranslate: skipped, auto-translate off or no target language")
+                return@launch
+            }
+            logger.debug(
+                "DetailsAutoTranslate: target=$target, " +
+                    "description=${_state.value.repository?.description?.take(40)}, " +
+                    "readme=${!readmeBody.isNullOrBlank()}, " +
+                    "releaseNotes=${!releaseDescription.isNullOrBlank()}",
+            )
             val sourceLanguage = _state.value.readmeLanguage
 
             val readme =
@@ -3562,16 +4027,23 @@ class DetailsViewModel(
                         updateState = { ts -> _state.update { it.copy(aboutTranslation = ts) } },
                         getCurrentState = { _state.value.aboutTranslation },
                         notifyFailure = false,
+                        skipSameLanguage = true,
+                        label = "readme",
                     )
             }
 
+            // readmeLanguage describes the README only. Gating the
+            // description and release notes on it left English text
+            // untranslated whenever the README was Chinese, which is
+            // common on Gitee and Codeberg; the same language skip in
+            // the repository guards Chinese text instead.
             val releaseNotes =
                 releaseDescription?.takeIf { notes ->
                     notes == _state.value.selectedRelease?.description &&
                         shouldAutoTranslate(
                             text = notes,
                             targetLanguage = target,
-                            sourceLanguage = sourceLanguage,
+                            sourceLanguage = null,
                             alreadyTranslated = _state.value.whatsNewTranslation.translatedText != null,
                         )
                 }
@@ -3584,19 +4056,31 @@ class DetailsViewModel(
                         updateState = { ts -> _state.update { it.copy(whatsNewTranslation = ts) } },
                         getCurrentState = { _state.value.whatsNewTranslation },
                         notifyFailure = false,
+                        skipSameLanguage = true,
+                        label = "releaseNotes",
                     )
             }
 
+            val rawDescription = _state.value.repository?.description
             val repoDescription =
-                _state.value.repository?.description?.takeIf { description ->
-                    shouldAutoTranslate(
-                        text = description,
+                rawDescription?.takeIf { description ->
+                    shouldAutoTranslateDescription(
+                        description = description,
                         targetLanguage = target,
-                        sourceLanguage = sourceLanguage,
                         alreadyTranslated = _state.value.descriptionTranslation.translatedText != null,
                     )
                 }
-            if (repoDescription != null) {
+            logger.debug(
+                "DetailsAutoTranslate: description decision translate=${repoDescription != null}, " +
+                    "blank=${rawDescription.isNullOrBlank()}, sourceLanguage=$sourceLanguage, " +
+                    "alreadyTranslated=${_state.value.descriptionTranslation.translatedText != null}",
+            )
+            if (repoDescription != null && !_state.value.descriptionTranslation.isTranslating) {
+                logger.debug(
+                    "DetailsAutoTranslate: description translating " +
+                        "failures=$descriptionAttempts target=$target " +
+                        "renderSource=displayedRepository",
+                )
                 descriptionTranslationJob?.cancel()
                 descriptionTranslationJob =
                     translateContent(
@@ -3605,6 +4089,8 @@ class DetailsViewModel(
                         updateState = { ts -> _state.update { it.copy(descriptionTranslation = ts) } },
                         getCurrentState = { _state.value.descriptionTranslation },
                         notifyFailure = false,
+                        skipSameLanguage = true,
+                        label = "description",
                     )
             }
         }
@@ -3612,12 +4098,12 @@ class DetailsViewModel(
 
     private suspend fun autoTranslateTarget(): String? =
         try {
-            if (!tweaksRepository.getAutoTranslateEnabled().first()) {
+            if (!tweaksRepository.getAutoTranslateEnabledValue()) {
                 null
             } else {
                 autoTranslateTargetLanguage(
-                    explicitTarget = tweaksRepository.getAutoTranslateTargetLang().first(),
-                    appLanguage = tweaksRepository.getAppLanguage().first(),
+                    explicitTarget = tweaksRepository.getAutoTranslateTargetLangValue(),
+                    appLanguage = tweaksRepository.getAppLanguageValue(),
                     deviceLanguage = translationRepository.getDeviceLanguageCode(),
                 )
             }
@@ -3634,6 +4120,8 @@ class DetailsViewModel(
         updateState: (TranslationState) -> Unit,
         getCurrentState: () -> TranslationState,
         notifyFailure: Boolean = true,
+        skipSameLanguage: Boolean = false,
+        label: String = "content",
     ): Job =
         viewModelScope.launch {
             try {
@@ -3645,11 +4133,26 @@ class DetailsViewModel(
                     ),
                 )
 
+                // The header description is one short line; cap it so a
+                // hung provider settles the chip instead of leaving it
+                // on translating. README and release notes keep their
+                // unbounded budget.
                 val result =
-                    translationRepository.translate(
-                        text = text,
-                        targetLanguage = targetLanguageCode,
-                    )
+                    if (label == "description") {
+                        withTimeoutOrNull(DESCRIPTION_TRANSLATION_TIMEOUT_MS) {
+                            translationRepository.translate(
+                                text = text,
+                                targetLanguage = targetLanguageCode,
+                                skipSameLanguage = skipSameLanguage,
+                            )
+                        } ?: throw TranslationFailedException("description translation timed out")
+                    } else {
+                        translationRepository.translate(
+                            text = text,
+                            targetLanguage = targetLanguageCode,
+                            skipSameLanguage = skipSameLanguage,
+                        )
+                    }
 
                 val langDisplayName =
                     SupportedLanguages.all
@@ -3657,6 +4160,10 @@ class DetailsViewModel(
                         ?.displayName
                         ?: targetLanguageCode
 
+                logger.debug(
+                    "DetailsAutoTranslate: $label translated to $targetLanguageCode " +
+                        "via ${result.provider} showOriginal=false hasTranslation=true",
+                )
                 updateState(
                     TranslationState(
                         isTranslating = false,
@@ -3669,9 +4176,14 @@ class DetailsViewModel(
                     ),
                 )
             } catch (e: CancellationException) {
+                // Settle the chip before rethrowing. A cancelled job left
+                // isTranslating true forever, so the header chip stayed
+                // on translating even though the text was already shown.
+                updateState(getCurrentState().copy(isTranslating = false))
                 throw e
             } catch (e: Exception) {
-                logger.error("Translation failed: ${e.message}")
+                if (label == "description") descriptionAttempts += 1
+                logger.error("DetailsAutoTranslate: $label translation failed: ${e.message}")
                 val failureText =
                     if (e is TranslationFailedException) {
                         getString(Res.string.translation_failed_with_reason, e.reason)
@@ -3698,5 +4210,6 @@ class DetailsViewModel(
         const val STALLED_STABLE_THRESHOLD_DAYS = 180
 
         const val NO_ORCHESTRATOR_KEY = ""
+        const val DESCRIPTION_TRANSLATION_TIMEOUT_MS = 12_000L
     }
 }

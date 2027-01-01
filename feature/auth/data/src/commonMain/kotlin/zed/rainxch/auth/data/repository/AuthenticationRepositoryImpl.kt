@@ -120,7 +120,7 @@ class AuthenticationRepositoryImpl(
                     if (success != null) {
                         logger.debug("✅ Token received! Saving...")
 
-                        saveTokenWithVerification(success)
+                        saveTokenWithVerification(withMethodAndScope(success, "device"))
 
                         logger.debug("✅ Token saved and verified successfully!")
                         return@withContext success
@@ -237,6 +237,22 @@ class AuthenticationRepositoryImpl(
             throw CancellationException("Authentication was cancelled")
         }
 
+    // Stamp how the token was obtained and, when the token response
+    // carried no scope, probe GitHub for the scopes actually granted.
+    // A reused older authorization can grant less than the requested
+    // "repo"; recording the granted scope makes that visible instead
+    // of leaving star failures unexplained.
+    private suspend fun withMethodAndScope(
+        token: GithubDeviceTokenSuccess,
+        method: String,
+    ): GithubDeviceTokenSuccess {
+        val scope =
+            token.scope?.takeIf { it.isNotBlank() }
+                ?: gitHubAuthApi.fetchTokenScopes(token.accessToken)
+        logger.info("Sign-in token recorded: method=$method scope=${scope ?: "<none returned>"}")
+        return token.copy(scope = scope, loginMethod = method)
+    }
+
     private suspend fun saveTokenWithVerification(token: GithubDeviceTokenSuccess) {
         repeat(5) { attempt ->
             try {
@@ -296,7 +312,7 @@ class AuthenticationRepositoryImpl(
 
         if (success != null) {
             logger.debug("✅ Single poll: Token received! Saving...")
-            saveTokenWithVerification(success)
+            saveTokenWithVerification(withMethodAndScope(success, "device"))
             return DevicePollResult.Success(success)
         }
 
@@ -364,7 +380,7 @@ class AuthenticationRepositoryImpl(
                         refreshTokenExpiresIn = null,
                         savedAtEpochMillis = System.currentTimeMillis(),
                     )
-                saveTokenWithVerification(dto.toDomain())
+                saveTokenWithVerification(withMethodAndScope(dto.toDomain(), "web"))
                 Result.success(accessToken)
             } catch (e: CancellationException) {
                 throw e
@@ -383,8 +399,10 @@ class AuthenticationRepositoryImpl(
                 )
             }
 
+            var patScopes: String? = null
             when (val validation = gitHubAuthApi.validatePersonalAccessToken(trimmed)) {
                 is PatValidation.Valid -> {
+                    patScopes = validation.scopes
                     logger.debug("PAT network-validated against GitHub /user")
                 }
 
@@ -407,14 +425,17 @@ class AuthenticationRepositoryImpl(
                     accessToken = trimmed,
                     tokenType = "Bearer",
                     expiresIn = null,
-                    scope = null,
+                    scope = patScopes,
                     refreshToken = null,
                     refreshTokenExpiresIn = null,
                     savedAtEpochMillis = System.currentTimeMillis(),
                 )
 
             try {
-                saveTokenWithVerification(dto.toDomain())
+                logger.info(
+                    "Sign-in token recorded: method=pat scope=${patScopes ?: "<none returned>"}",
+                )
+                saveTokenWithVerification(dto.toDomain().copy(loginMethod = "pat"))
                 logger.debug("✅ PAT saved")
                 Result.success(Unit)
             } catch (e: CancellationException) {

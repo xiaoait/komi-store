@@ -1,7 +1,9 @@
 package zed.rainxch.details.data.repository
 
+import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -10,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import zed.rainxch.core.data.network.TranslationClientProvider
 import zed.rainxch.core.data.services.LocalizationManager
@@ -28,6 +31,7 @@ import zed.rainxch.details.data.translation.YoudaoTranslator
 import zed.rainxch.details.domain.model.TranslationFailedException
 import zed.rainxch.details.domain.model.TranslationResult
 import zed.rainxch.details.domain.repository.TranslationRepository
+import zed.rainxch.details.domain.util.isChineseDominantText
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -58,30 +62,170 @@ class TranslationRepositoryImpl(
     private val bingTranslator: BingTranslator =
         BingTranslator(httpClient = { httpClient }, json = json)
 
+    // Session verdicts: a provider that returned a short text unchanged
+    // is not retried for the same text again this process, so the
+    // fallback costs at most one extra request per text per provider.
+    private val unchangedVerdicts = mutableSetOf<String>()
+
     private val cacheMutex = Mutex()
     private val cache = LinkedHashMap<CacheKey, CachedTranslation>(MAX_CACHE_SIZE, 0.75f, true)
+
+    // Identical texts requested by several surfaces at once share one
+    // in flight translation instead of one request per surface.
+    private val inFlightMutex = Mutex()
+    private val inFlight = mutableMapOf<CacheKey, CompletableDeferred<TranslationResult>>()
 
     @OptIn(ExperimentalTime::class)
     override suspend fun translate(
         text: String,
         targetLanguage: String,
         sourceLanguage: String,
+        skipSameLanguage: Boolean,
     ): TranslationResult {
-        val cacheKey = CacheKey(text, targetLanguage, sourceLanguage)
+        // Same-language skip for auto-translate only; manual buttons pass
+        // false and always run. Chinese text from AtomGit/Gitee/GitLab
+        // sent zh-to-zh wastes quota and can earn a translated-by label.
+        val normalizedTarget =
+            targetLanguage
+                .trim()
+                .lowercase()
+                .replace('_', '-')
+                .substringBefore('-')
+        Logger.d {
+            "Translation: target=$normalizedTarget source=$sourceLanguage " +
+                "original=${text.take(40)}"
+        }
+        // Chinese originals are never auto translated away, even if a
+        // stored target leaked English; manual translation opts out by
+        // passing skipSameLanguage false.
+        if (skipSameLanguage && normalizedTarget != "zh" && isAlreadyChinese(text, "zh")) {
+            Logger.d { "Translation: keeping Chinese original, target was $normalizedTarget" }
+            return TranslationResult(
+                translatedText = text,
+                detectedSourceLanguage = "zh",
+                provider = null,
+            )
+        }
+        if (skipSameLanguage && isAlreadyChinese(text, normalizedTarget)) {
+            Logger.d { "Translation: skip same-language zh text, keeping original" }
+            return TranslationResult(
+                translatedText = text,
+                detectedSourceLanguage = "zh",
+                provider = null,
+            )
+        }
+        val cacheKey = CacheKey(CACHE_NAMESPACE_VERSION, text, normalizedTarget, sourceLanguage)
 
         cacheMutex.withLock {
-            cache[cacheKey]?.let { cached ->
-                if (!cached.isExpired()) return cached.result
-                cache.remove(cacheKey)
+            // Entries written under an older cache namespace are not
+            // blanket ignored: a still valid entry migrates to the
+            // current namespace and costs no retranslation, only an
+            // entry that fails validation (poisoned near identical
+            // English stored as success) is evicted and retranslated.
+            val keysToCheck =
+                listOf(cacheKey) +
+                    (CACHE_NAMESPACE_VERSION - 1 downTo 1).map { version ->
+                        cacheKey.copy(namespaceVersion = version)
+                    }
+            for (key in keysToCheck) {
+                val cached = cache[key] ?: continue
+                val valid =
+                    isValidTranslation(text, cached.result.translatedText, normalizedTarget)
+                if (!cached.isExpired() && valid) {
+                    if (key != cacheKey) {
+                        cache.remove(key)
+                        cache[cacheKey] = cached
+                        Logger.d { "Translation: migrated valid legacy cache entry" }
+                    }
+                    return cached.result
+                }
+                if (!valid) {
+                    Logger.d { "Translation: evicting invalid cached result" }
+                }
+                cache.remove(key)
             }
         }
 
+        // Dedupe identical in flight requests across surfaces: the
+        // first caller runs the translation, later callers await the
+        // same result, so one text costs one provider request.
+        val (deferred, isOwner) =
+            inFlightMutex.withLock {
+                val existing = inFlight[cacheKey]
+                if (existing != null) {
+                    existing to false
+                } else {
+                    val created = CompletableDeferred<TranslationResult>()
+                    inFlight[cacheKey] = created
+                    created to true
+                }
+            }
+        if (!isOwner) return deferred.await()
+        try {
+            val result = translateUncached(text, normalizedTarget, sourceLanguage, cacheKey)
+            deferred.complete(result)
+            return result
+        } catch (e: Throwable) {
+            deferred.completeExceptionally(e)
+            throw e
+        } finally {
+            inFlightMutex.withLock { inFlight.remove(cacheKey) }
+        }
+    }
+
+    private suspend fun translateUncached(
+        text: String,
+        normalizedTarget: String,
+        sourceLanguage: String,
+        cacheKey: CacheKey,
+    ): TranslationResult {
         val protection = protectFromTranslation(text)
 
         val reasons = mutableListOf<String>()
+        var unchangedResult: TranslationResult? = null
+        var fallbackAttempts = 0
         for ((provider, translator) in orderedTranslators()) {
+            val verdictKey = "$provider|${text.hashCode()}|$normalizedTarget"
+            if (verdictKey in unchangedVerdicts) continue
             try {
-                val result = translateWith(provider, translator, protection, targetLanguage, sourceLanguage)
+                // Fallback providers after an unchanged result get a short
+                // timeout so added latency stays bounded; the first
+                // provider keeps its normal budget.
+                val result =
+                    if (unchangedResult == null) {
+                        translateWith(provider, translator, protection, normalizedTarget, sourceLanguage)
+                    } else {
+                        fallbackAttempts++
+                        withTimeoutOrNull(FALLBACK_TIMEOUT_MS) {
+                            translateWith(provider, translator, protection, normalizedTarget, sourceLanguage)
+                        } ?: continue
+                    }
+                // Short phrases can come back unchanged, or near identical
+                // in the source language, from one provider while another
+                // translates them. Treating that as success left cards
+                // and detail headers in English with a show original
+                // chip, and caching it poisoned those exact texts for
+                // the cache lifetime, so validate every result, keep
+                // trying the next provider, and never cache a failure.
+                if (!isValidTranslation(text, result.translatedText, normalizedTarget)) {
+                    unchangedResult = result
+                    // Only a short non Chinese text earns one fallback
+                    // provider try; anything else fails here instead
+                    // of spending more requests.
+                    if (!shouldTryFallbackProvider(text, normalizedTarget)) {
+                        Logger.d {
+                            "Translation: $provider returned invalid result, " +
+                                "no fallback for this text"
+                        }
+                        break
+                    }
+                    unchangedVerdicts += verdictKey
+                    Logger.d {
+                        "Translation: $provider returned invalid result for " +
+                            "target=$normalizedTarget, trying next provider"
+                    }
+                    continue
+                }
                 cacheMutex.withLock {
                     if (cache.size >= MAX_CACHE_SIZE) {
                         val firstKey = cache.keys.first()
@@ -94,7 +238,21 @@ class TranslationRepositoryImpl(
                 throw e
             } catch (e: Exception) {
                 reasons += failureReason(provider, e)
+                // Offline or rate limited answers will not improve on
+                // the next provider within this call, so stop instead
+                // of spending one request per provider.
+                if (isOfflineOrRateLimited(e)) {
+                    Logger.d { "Translation: $provider offline or rate limited, stopping" }
+                    break
+                }
             }
+        }
+        if (unchangedResult != null) {
+            // Unchanged text is not a translation. Accepting it flipped
+            // cards and detail headers back to English with a show
+            // original chip, so surface failure and let retry or the
+            // manual button handle it.
+            throw TranslationFailedException("providers returned text unchanged")
         }
         throw TranslationFailedException(reasons.distinct().joinToString("; "))
     }
@@ -641,8 +799,21 @@ class TranslationRepositoryImpl(
     }
 
     companion object {
-        private const val MAX_CACHE_SIZE = 50
+        // GitHub pages are 20 backend items and popular repos repeat across
+        // feed, home and search, so a small cache felt instant there.
+        // AtomGit explore appends a hundred unique descriptions; 50 entries
+        // evicted card translations before the detail page could reuse
+        // them, forcing a fresh provider call. Short texts, so 500 entries
+        // cost negligible memory and no extra requests.
+        private const val MAX_CACHE_SIZE = 500
+        private const val UNCHANGED_FALLBACK_MAX_CHARS = 120
+        private const val FALLBACK_TIMEOUT_MS = 2_000L
         private const val CACHE_TTL_MS = 30 * 60 * 1000L
+
+        // Bumped when cached results from older builds cannot be
+        // trusted; entries under older namespaces are ignored and the
+        // text retranslates once.
+        private const val CACHE_NAMESPACE_VERSION = 2
 
         private const val LIBRE_TRANSLATE_DEFAULT_URL = "https://translate.disroot.org"
     }
@@ -656,8 +827,65 @@ class TranslationRepositoryImpl(
     }
 
     private data class CacheKey(
+        val namespaceVersion: Int,
         val text: String,
         val targetLanguage: String,
         val sourceLanguage: String,
     )
+}
+
+// Same shared Han dominance rule as the detail chip, one definition
+// in details domain util.
+private fun isAlreadyChinese(
+    text: String,
+    targetLanguage: String,
+): Boolean =
+    targetLanguage.trim().lowercase().startsWith("zh") &&
+        isChineseDominantText(text)
+
+// A result for a Chinese target must actually contain Chinese when the
+// original is not already Chinese dominant. Providers sometimes return
+// a short phrase unchanged or near identical in English; accepting and
+// caching that poisoned those exact texts, rendering English with a
+// show original chip while every other card translated. Originals with
+// no letters (code, numbers, links) and Chinese dominant originals
+// pass, as do non Chinese targets.
+internal fun isValidTranslation(
+    original: String,
+    translated: String,
+    targetLanguage: String,
+): Boolean {
+    if (translated.isBlank()) return false
+    if (!targetLanguage.trim().lowercase().startsWith("zh")) return true
+    if (isAlreadyChinese(original, "zh")) return true
+    val strippedOriginal =
+        original
+            .replace(Regex("(?s)```.*?```"), " ")
+            .replace(Regex("`[^`]*`"), " ")
+            .replace(Regex("https?://\\S+"), " ")
+    if (strippedOriginal.none { it.isLetter() }) return true
+    return translated.any { ch ->
+        ch in '\u3400'..'\u4DBF' || ch in '\u4E00'..'\u9FFF' || ch in '\uF900'..'\uFAFF'
+    }
+}
+
+// One fallback provider try is earned only by a short text whose
+// original is not Chinese dominant; long texts and Chinese originals
+// fail on the first invalid result instead of spending more requests.
+internal fun shouldTryFallbackProvider(
+    text: String,
+    targetLanguage: String,
+): Boolean =
+    text.length <= 120 && !isAlreadyChinese(text, "zh") &&
+        targetLanguage.trim().lowercase().startsWith("zh")
+
+// Offline and rate limited failures repeat on every provider within
+// the same call, so the provider loop stops at the first one.
+internal fun isOfflineOrRateLimited(e: Exception): Boolean {
+    val message = e.message.orEmpty()
+    val name = e::class.simpleName.orEmpty()
+    return "HTTP 429" in message ||
+        "UnknownHost" in name || "UnknownHost" in message ||
+        "ConnectException" in name || "ConnectTimeout" in name ||
+        "UnresolvedAddress" in name || "NoRouteToHost" in name
 }

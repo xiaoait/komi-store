@@ -15,4 +15,10 @@ data class MirrorPickerState(
     val isTesting: Boolean = false,
     val testResult: TestResult? = null,
     val isRefreshing: Boolean = false,
+    val autoMode: Boolean = true,
+    val speedBytesPerSecond: Map<String, Long> = emptyMap(),
+    val isMeasuringSpeeds: Boolean = false,
+    val maxConcurrentDownloads: Int = 1,
+    val segmentThreads: Int = 0,
+    val raceMode: Boolean = true,
 )

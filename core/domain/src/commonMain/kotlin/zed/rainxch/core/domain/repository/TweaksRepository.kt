@@ -1,11 +1,14 @@
 package zed.rainxch.core.domain.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonElement
 import zed.rainxch.core.domain.model.announcement.AnnouncementCategory
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
 import zed.rainxch.core.domain.model.appearance.ContentWidth
+import zed.rainxch.core.domain.model.appearance.DockGlassSettings
+import zed.rainxch.core.domain.model.appearance.DockGlassStyle
 import zed.rainxch.core.domain.model.appearance.FontTheme
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
 import zed.rainxch.core.domain.model.installation.InstallerType
@@ -143,6 +146,16 @@ interface TweaksRepository {
 
     fun getAutoTranslateEnabled(): Flow<Boolean>
 
+    // Settled one shot reads for translation triggers. Collecting the flow
+    // with first() can observe the unsettled default before the encrypted
+    // store finishes loading, which read as auto translate off and left
+    // cards and detail descriptions raw with no later retry.
+    suspend fun getAutoTranslateEnabledValue(): Boolean
+
+    suspend fun getAutoTranslateTargetLangValue(): String?
+
+    suspend fun getAppLanguageValue(): String?
+
     suspend fun setAutoTranslateEnabled(enabled: Boolean)
 
     fun getAutoTranslateTargetLang(): Flow<String?>
@@ -157,6 +170,12 @@ interface TweaksRepository {
 
     suspend fun setExternalMatchSearchEnabled(enabled: Boolean)
 
+    fun getIncludeStoreAppsInScan(): Flow<Boolean>
+
+    suspend fun getIncludeStoreAppsInScanValue(): Boolean
+
+    suspend fun setIncludeStoreAppsInScan(enabled: Boolean)
+
     fun getExternalImportBannerDismissedAtCount(): Flow<Int>
 
     suspend fun setExternalImportBannerDismissedAtCount(count: Int)
@@ -170,6 +189,18 @@ interface TweaksRepository {
     suspend fun setChannelChipCoachmarkShown(shown: Boolean)
 
     fun getShowAllPlatforms(): Flow<Boolean>
+
+    fun getDetailsWaitAll(): Flow<Boolean>
+
+    suspend fun setDetailsWaitAll(enabled: Boolean)
+
+    fun getDockGlass(): Flow<DockGlassSettings>
+
+    suspend fun setDockGlassStyle(style: DockGlassStyle)
+
+    suspend fun setDockGlassTransparency(transparency: Float)
+
+    suspend fun setDockGlassBlur(blur: Float)
 
     suspend fun setShowAllPlatforms(enabled: Boolean)
 
@@ -221,6 +252,12 @@ interface TweaksRepository {
     suspend fun addCustomForgeHost(host: String)
 
     suspend fun removeCustomForgeHost(host: String)
+
+    // Raw settings snapshot for install to install migration. Keys are the
+    // storage keys; values keep their JSON types.
+    suspend fun exportSettings(): Map<String, JsonElement>
+
+    suspend fun importSettings(settings: Map<String, JsonElement>)
 }
 
 // Matches WindowManager.LayoutParams.preferredDisplayModeId: 0 leaves the system in charge.

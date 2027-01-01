@@ -157,6 +157,45 @@ class UpdateVerdictTest {
         assertTrue(result.isUpdateAvailable)
     }
 
+    // Installed versionName loses the prerelease suffix (0.9.7-pre.2
+    // installs as 0.9.7), so the persisted installed tag carries the
+    // suffix number and a newer prerelease must still report.
+    @Test
+    fun newer_prerelease_suffix_is_an_update_when_installed_name_stripped_suffix() {
+        val result =
+            decide(
+                installedTag = "0.9.7-pre.2",
+                installedVersionName = "0.9.7",
+                matchedTag = "0.9.7-pre.3",
+                matchedIsPrerelease = true,
+            )
+        assertTrue(result.isUpdateAvailable)
+    }
+
+    @Test
+    fun same_prerelease_suffix_is_up_to_date_when_installed_name_stripped_suffix() {
+        val result =
+            decide(
+                installedTag = "0.9.7-pre.3",
+                installedVersionName = "0.9.7",
+                matchedTag = "0.9.7-pre.3",
+                matchedIsPrerelease = true,
+            )
+        assertFalse(result.isUpdateAvailable)
+    }
+
+    @Test
+    fun unknown_installed_tag_core_equal_prerelease_is_up_to_date() {
+        val result =
+            decide(
+                installedTag = "0.9.7",
+                installedVersionName = "0.9.7",
+                matchedTag = "0.9.7-pre.3",
+                matchedIsPrerelease = true,
+            )
+        assertFalse(result.isUpdateAvailable)
+    }
+
     private fun decide(
         installedTag: String = "1.0.0",
         installedVersionCode: Long = 100L,

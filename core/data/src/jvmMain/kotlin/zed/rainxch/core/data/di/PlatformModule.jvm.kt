@@ -8,6 +8,7 @@ import zed.rainxch.core.data.local.data_store.createDataStore
 import zed.rainxch.core.data.local.db.AppDatabase
 import zed.rainxch.core.data.local.db.initDatabase
 import zed.rainxch.core.data.network.DesktopDigestVerifier
+import zed.rainxch.core.data.repository.DesktopDataMigrationRepository
 import zed.rainxch.core.data.services.DesktopApkInspector
 import zed.rainxch.core.data.services.DesktopDownloadProgressNotifier
 import zed.rainxch.core.data.services.DesktopDownloader
@@ -33,8 +34,11 @@ import zed.rainxch.core.domain.helpers.AppLauncher
 import zed.rainxch.core.domain.helpers.BrowserHelper
 import zed.rainxch.core.domain.helpers.ClipboardHelper
 import zed.rainxch.core.domain.helpers.ShareManager
+import zed.rainxch.core.domain.model.mirror.NetworkKind
 import zed.rainxch.core.domain.network.DigestVerifier
 import zed.rainxch.core.domain.network.Downloader
+import zed.rainxch.core.domain.network.NetworkKindProvider
+import zed.rainxch.core.domain.repository.DataMigrationRepository
 import zed.rainxch.core.domain.repository.ExternalInstallerRepository
 import zed.rainxch.core.domain.system.ApkInspector
 import zed.rainxch.core.domain.system.DownloadProgressNotifier
@@ -47,6 +51,12 @@ import zed.rainxch.core.domain.system.UpdateScheduleManager
 
 actual val corePlatformModule =
     module {
+
+        single<NetworkKindProvider> {
+            object : NetworkKindProvider {
+                override fun current() = NetworkKind.OTHER
+            }
+        }
 
         single<Downloader> {
             DesktopDownloader(
@@ -94,6 +104,10 @@ actual val corePlatformModule =
 
         single<AppDatabase> {
             initDatabase()
+        }
+
+        single<DataMigrationRepository> {
+            DesktopDataMigrationRepository()
         }
 
         single<DataStore<Preferences>> {

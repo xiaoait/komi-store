@@ -37,6 +37,7 @@ import zed.rainxch.core.presentation.components.discovery.DiscoveryFeedStatus
 import zed.rainxch.core.presentation.components.discovery.DiscoveryPlatformButton
 import zed.rainxch.core.presentation.components.discovery.DiscoveryPlatformPicker
 import zed.rainxch.core.presentation.components.discovery.DiscoverySearchButton
+import zed.rainxch.core.presentation.components.discovery.DiscoveryShuffleButton
 import zed.rainxch.core.presentation.components.overlays.KomiToastState
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
@@ -58,7 +59,7 @@ import zed.rainxch.githubstore.core.presentation.res.feed_masthead_title_accent
 
 @Composable
 fun FeedRoot(
-    onNavigateToDetails: (repoId: Long) -> Unit,
+    onNavigateToDetails: (repoId: Long, owner: String, repo: String, sourceHost: String?) -> Unit,
     onNavigateToSearch: () -> Unit,
     onNavigateToProfile: () -> Unit,
     viewModel: FeedViewModel = koinViewModel(),
@@ -81,10 +82,26 @@ fun FeedRoot(
         listState = listState,
         onAction = { action ->
             when (action) {
-                FeedAction.OnSearchClick -> onNavigateToSearch()
-                FeedAction.OnProfileClick -> onNavigateToProfile()
-                is FeedAction.OnRepoClick -> onNavigateToDetails(action.repo.id)
-                else -> viewModel.onAction(action)
+                FeedAction.OnSearchClick -> {
+                    onNavigateToSearch()
+                }
+
+                FeedAction.OnProfileClick -> {
+                    onNavigateToProfile()
+                }
+
+                is FeedAction.OnRepoClick -> {
+                    onNavigateToDetails(
+                        action.repo.id,
+                        action.repo.owner.login,
+                        action.repo.name,
+                        action.repo.sourceHost,
+                    )
+                }
+
+                else -> {
+                    viewModel.onAction(action)
+                }
             }
         },
     )
@@ -121,6 +138,7 @@ private fun FeedScreen(
                             if (LocalTabCardSlot.current == null) {
                                 DiscoverySearchButton(onClick = { onAction(FeedAction.OnSearchClick) })
                             }
+                            DiscoveryShuffleButton(onClick = { onAction(FeedAction.OnShuffle) })
                             DiscoveryPlatformButton(
                                 platform = state.selectedPlatform,
                                 onClick = { onAction(FeedAction.OnPlatformPickerOpen) },
